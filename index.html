@@ -338,11 +338,14 @@ function die(p,killer){
   for(const c of p.trail)if(trail[c]===p.id)trail[c]=0;
   p.trail=[];
   burst(p);
-  if(killer){killer.kills++;if(killer===human){stats.kills++;saveStats();toast('You got '+p.name+'!');}}
+  if(killer){killer.kills++;if(killer===human){stats.kills++;saveStats();toast('You got '+p.name+"'s land!");}}
   if(p===human){lose(killer,pct);return;}
-  for(let i=0;i<N;i++)if(owner[i]===p.id)owner[i]=0;
+  // The winner gets the defeated player's land
+  const heir=killer&&killer.alive?killer.id:0;
+  for(let i=0;i<N;i++)if(owner[i]===p.id)owner[i]=heir;
   calcCounts();
   p.respawn=2.5;
+  if(killer===human&&running&&pctOf(human)>=GOAL)win();
 }
 function sprinkleBomb(){
   const R=4;
