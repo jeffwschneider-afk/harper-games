@@ -264,10 +264,10 @@ const GUESTS=[
   {id:'granny',name:'Granny Gumdrop',hero:1,eyeY:-.02,top:-.56},
   {id:'raina',name:'Raina Reese',hero:1,eyeY:.12,top:-.34},
   {id:'bear',name:'Gummy Bella',eyeY:-.22,top:-.5,cols:['#ff4d6d','#ffa31a','#4fcf5a','#4d9dff']},
-  {id:'mallow',name:'Marshmallow Max',eyeY:-.08,top:-.44,cols:['#fffaf2']},
+  {id:'mallow',name:'May Marshmallow',eyeY:-.08,top:-.44,cols:['#fffaf2']},
   {id:'donut',name:'Donut Dot',eyeY:-.14,top:-.4,cols:['#ff8cc6','#b07bff','#7ed8ff']},
-  {id:'ginger',name:'Ginger Snap',eyeY:-.24,top:-.48,cols:['#c8803e']},
-  {id:'cotton',name:'Cotton Candy Callie',eyeY:-.06,top:-.48,cols:['#ffb3d9']},
+  {id:'ginger',name:'Gerry Gingerbread',eyeY:-.24,top:-.48,cols:['#c8803e']},
+  {id:'cotton',name:'Catherine Cottoncandy',eyeY:-.06,top:-.48,cols:['#ffb3d9']},
   {id:'lolli',name:'Lolli Lou',eyeY:-.1,top:-.44,cols:['#ff4d6d','#9b5cff','#22b8cf']},
   {id:'mint',name:'Minty Pep',eyeY:-.02,top:-.38,cols:['#e8213b']}
 ];
@@ -687,6 +687,7 @@ function bubble(g,c,t){
   g.fillStyle=c.vip?'#fff3bf':'#fff';g.beginPath();
   if(side){g.moveTo(bx+1,by+12);g.lineTo(bx+1,by+24);g.lineTo(bx-8,by+18);}else{g.moveTo(c.x-6,by+35);g.lineTo(c.x+6,by+35);g.lineTo(c.x,by+44);}
   g.closePath();g.fill();
+  if(S.sel===c){const nm=GI(c.type).name;g.font='700 15px Fredoka,system-ui';const nw=g.measureText(nm).width+16,nx=side?bx:c.x-nw/2;g.fillStyle='#2f9e44';rr(g,nx,by-24,nw,22,11);g.fill();g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.fillText(nm,nx+nw/2,by-13);}
   items.forEach((k,i)=>{const ix=bx+21+i*32,iy=by+18;const ok=k==='coin'||S.stations.some(st=>st.k===k&&st.open);g.globalAlpha=ok?1:.35;icon(g,k,ix,iy,11);g.globalAlpha=1;});
 }
 function progressRing(g,st,t){
