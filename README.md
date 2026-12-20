@@ -1,1 +1,37 @@
-# -candy-grab
+# Harper's Games
+
+Games that Jeff and his daughter Harper (age 9) design together with Claude. Harper makes the design choices; Claude builds.
+
+- Live site (GitHub Pages, branch `main`, root): https://jeffwschneider-afk.github.io/harper-games/
+- Code: GitHub repo `jeffwschneider-afk/harper-games` (public). The repo is the source of truth for the games.
+
+| Game | Folder | Link | What it is |
+|---|---|---|---|
+| Candy Grab | `/` (root) | /harper-games/ | Paper.io-style territory game in candy land |
+| Sugar Garden | `/sugar-garden/` | /harper-games/sugar-garden/ | Plants vs. Zombies-style lane defense: candy defenders vs. toothbrush robots |
+| Candy Color Studio | `/color-studio/` | /harper-games/color-studio/ | Tap-to-fill coloring book (her take on Color Pop AI) |
+
+Each game is one self-contained `index.html` (no build step, no libraries besides the Fredoka Google Font) plus its own `manifest.json`, `apple-touch-icon.png` (180), `icon-192.png` and `icon-512.png`, so each one gets its own Home Screen icon on her iPad and opens full screen. Never move or rename a folder or the repo: it would break the icons on her Home Screen. A new game goes in a new folder with its own icon files.
+
+## How to make changes
+1. Attach the repo (`jeffwschneider-afk/harper-games`, push access), clone it, edit the game's `index.html` directly. Keep plain, readable JavaScript in one file.
+2. Test in a headless browser (phone ~390x844 and iPad ~820x1180) and check for script errors before pushing.
+3. Commit and push to `main`. Pages redeploys in a minute or two; her Home Screen icon gets the new version on next open.
+4. Progress lives in localStorage on her device. Keep the same storage keys so her progress survives: `candy_stats`, `candy_outfit`, `candy_hero` (Candy Grab); `sg_max` (Sugar Garden); `ccs_pics` (Color Studio, keyed by page id and shape index, so add new shapes at the end of a page or add new pages rather than reordering shapes).
+
+## Harper's design choices so far
+- Candy Grab: candy-land world; medium-difficulty gumdrop bots; power-ups (Sugar Rush speed, bubble gum shield, sprinkle bomb); unlockable outfits (Santa hat, shades, sparkles, crown); she can't trip over her own tail; free steering so she can go in circles; goal is 50% of the map.
+- Her characters: **Kim Cupcake** (cupcake with legs, green frosting, red velvet cake, big red bow, "like a Christmas cupcake"), **Granny Gumdrop** (purple gumdrop, white curls and bun, glasses, pearls), **Raina Reese's** (shown as "Raina Reese": a chocolate peanut butter cup with a ponytail, kept generic with no real candy-brand wrapper).
+- Sugar Garden: garden candies with different abilities (Sprinkle Flower makes sprinkles, Gumball Shooter, Taffy Wall, Peppermint Freezer slows, Pop Rock Bomb); toothbrush robot invaders (Brushbot, fast Flosser, tough Electric); falling sprinkles are the money; five quick levels, each unlocks a new candy; candy-cane sweepers save each lane once.
+- Color Studio: 7 pictures (Kim, Granny Gumdrop, Raina, gingerbread house, sprinkle flower, ice cream tower, toothbrush robot); special fills: rainbow, sparkle, stripes, dots, sprinkles.
+- She wants a separate Home Screen icon for each game, not one landing page.
+- Store games she likes: Paper.io 2, DOP 5: Delete One Part, Plants vs. Zombies, Color Pop AI.
+
+## Ideas not built yet
+- DOP-style "erase one part" puzzle levels (bonus mode for Candy Grab or its own game).
+- New coloring pages on request; a color-by-number mode.
+
+## Rules
+- Original characters and art only. Games can be inspired by real games but never copy their names, characters or art.
+- Kid-friendly: nothing scary, no ads, no outside links, no data collection, no accounts.
+- Let Harper choose: offer short multiple-choice options (hero, world, difficulty, extras), build a playable version fast, then let her play and ask for changes. Explain things to Jeff briefly; keep any text meant for Harper simple and fun.
