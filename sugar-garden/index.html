@@ -155,11 +155,11 @@ function startLevel(L){
 function drawLevels(){
   $('levels').innerHTML=[1,2,3,4,5].map(n=>`<button class="lv" data-l="${n}" ${n>maxLevel?'disabled':''}>${n}<small>${n>maxLevel?'locked':'play'}</small></button>`).join('');
 }
-$('levels').addEventListener('click',e=>{const b=e.target.closest('.lv');if(b&&!b.disabled)startLevel(+b.dataset.l);});
+$('levels').addEventListener('click',e=>{const b=e.target.closest('.lv');if(b&&!b.disabled)openGuide(+b.dataset.l);});
 const toMenu=()=>{S=null;for(const id of['win','lose'])$(id).classList.add('hidden');drawLevels();$('menu').classList.remove('hidden');};
 $('winMenu').addEventListener('click',toMenu);$('loseMenu').addEventListener('click',toMenu);
 $('retry').addEventListener('click',()=>startLevel(S.L));
-$('next').addEventListener('click',()=>{if(S.L>=5)toMenu();else startLevel(S.L+1);});
+$('next').addEventListener('click',()=>{if(S.L>=5)toMenu();else{const L=S.L+1;S=null;$('win').classList.add('hidden');openGuide(L);}});
 drawLevels();
 
 // ---------- garden guide ----------
@@ -184,7 +184,10 @@ function guideRow(name,text,locked,paint){
   const old=g;g=c.getContext('2d');paint();g=old;
   return row;
 }
-function openGuide(){
+let guideLevel=null;
+function openGuide(L){
+  guideLevel=typeof L==='number'?L:null;
+  $('guideClose').textContent=guideLevel?'Play level '+guideLevel+'!':'Got it!';
   const n=unl(maxLevel),gp=$('gPlants'),gb=$('gBots');gp.innerHTML='';gb.innerHTML='';
   ORDER.forEach((k,i)=>{
     const locked=i>=n;
@@ -195,8 +198,8 @@ function openGuide(){
   }
   $('guide').classList.remove('hidden');$('guide').scrollTop=0;
 }
-$('guideBtn').addEventListener('click',openGuide);$('loseGuide').addEventListener('click',openGuide);
-$('guideClose').addEventListener('click',()=>$('guide').classList.add('hidden'));
+$('guideBtn').addEventListener('click',()=>openGuide());$('loseGuide').addEventListener('click',()=>openGuide());
+$('guideClose').addEventListener('click',()=>{$('guide').classList.add('hidden');if(guideLevel)startLevel(guideLevel);});
 
 function win(){
   S.phase='win';const L=S.L;
