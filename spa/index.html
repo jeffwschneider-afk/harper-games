@@ -580,6 +580,20 @@ function assign(c,st){
   if(!TR[st.k].auto)queueKim({k:'st',st});
   S.sel=null;return true;
 }
+// a finished guest can go back to the sofa to make room
+function toSofa(c){
+  const seat=SEATS.findIndex((p,i)=>!S.guests.some(g=>g.seat===i));
+  if(seat<0)return false;
+  if(c.st){c.st.cust=null;c.st.state='free';c.st=null;}
+  c.seat=seat;walkTo(c,SEATS[seat],'seat');if(S.sel===c)S.sel=null;return true;
+}
+// two finished guests who want each other's station trade places
+function swap(a,b){
+  const sa=a.st,sb=b.st;
+  for(const st of[sa,sb]){st.cust=null;st.state='free';}
+  a.st=null;b.st=null;S.sel=null;
+  assign(a,sb);assign(b,sa);
+}
 function queueKim(a){
   const K=S.kim,all=[K.act,...K.q].filter(Boolean);
   if(all.some(b=>b.k===a.k&&b.st===a.st))return;
@@ -748,6 +762,7 @@ function hud(g,t){
     if(S.sel)h='Now tap a glowing station!';
     else if(S.line.length&&!S.kim.act&&!S.kim.q.length)h='Tap the Pay desk to collect coins!';
     else if(S.guests.some(c=>c.state==='lobby'||c.state==='ready'))h='Tap a guest, then tap what she wants!';
+    if(S.sel&&S.sel.state==='ready')h='Tap a station, or the sofa to wait there';
     if(h){g.font='700 20px Fredoka,system-ui';const w=g.measureText(h).width+30;g.fillStyle='rgba(255,255,255,.92)';rr(g,LW/2-w/2,LH-46,w,36,16);g.fill();g.fillStyle='#e8336f';g.textAlign='center';g.fillText(h,LW/2,LH-27);}
   }
 }
@@ -766,6 +781,11 @@ function nope(st,txt){S.fx.push({kind:'text',x:st.x,y:st.y-20,txt,col:'#868e96',
 function tapStation(st){
   if(S.sel){
     if(assign(S.sel,st))return;
+    const c=S.sel,o=st.cust;
+    if(st.open&&st.state==='ready'&&o&&o!==c&&c.wishes.includes(st.k)){
+      if(c.st&&c.state==='ready'&&o.wishes.includes(c.st.k)){swap(c,o);return;}
+      if(toSofa(o)){assign(c,st);return;}
+    }
     if(!st.open)nope(st,'Not open yet');
     else if(st.state!=='free'&&st.cust!==S.sel)nope(st,'Busy!');
     else if(!S.sel.wishes.includes(st.k))nope(st,'No thanks!');
@@ -782,6 +802,7 @@ cv.addEventListener('pointerdown',e=>{
   if(c){S.sel=c;S.drag={c,x:p.x,y:p.y,x0:p.x,y0:p.y,moved:false};return;}
   const st=hitStation(p);if(st){tapStation(st);return;}
   if(hitDesk(p)){if(S.line.length)queueKim({k:'desk'});return;}
+  if(S.sel&&S.sel.state==='ready'&&p.x<200&&p.y>140&&p.y<560){toSofa(S.sel);return;}
   S.sel=null;
 });
 cv.addEventListener('pointermove',e=>{if(!S||!S.drag)return;const p=toW(e);S.drag.x=p.x;S.drag.y=p.y;if(Math.hypot(p.x-S.drag.x0,p.y-S.drag.y0)>20)S.drag.moved=true;});
@@ -844,7 +865,7 @@ function frame(now){
   draw();requestAnimationFrame(frame);
 }
 drawMenu();requestAnimationFrame(frame);
-window.SPA={get S(){return S},startDay,assign,queueKim,update,spawn,arrive,GUESTS,drawSelena,icon,get SAVE(){return SAVE}};
+window.SPA={tapStation,toSofa,get S(){return S},startDay,assign,queueKim,update,spawn,arrive,GUESTS,drawSelena,icon,get SAVE(){return SAVE}};
 })();
 </script>
 </body>
