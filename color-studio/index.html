@@ -114,6 +114,9 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .size{width:46px;height:46px;border:0;border-radius:50%;background:#fff;box-shadow:0 3px 0 #f0d9a8;display:flex;align-items:center;justify-content:center;padding:0}
 .size i{display:block;border-radius:50%;background:#2b1a33}
 .size.on{box-shadow:0 0 0 3px var(--ink)}
+#inlines{min-height:46px;border:0;border-radius:14px;background:#fff;box-shadow:0 3px 0 #f0d9a8;font-size:18px;padding:0 10px;display:flex;align-items:center;gap:4px}
+#inlines b{font-size:14px}
+#inlines.on{background:#69db7c;box-shadow:0 0 0 3px var(--ink)}
 #palette{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,48px);grid-auto-columns:48px;gap:9px;overflow-x:auto;overflow-y:hidden;padding:12px 14px max(12px,env(safe-area-inset-bottom))}
 @media (min-height:900px){#palette{grid-template-rows:repeat(3,54px);grid-auto-columns:54px}}
 .sw{width:100%;height:100%;border-radius:50%;border:4px solid #fff;box-shadow:0 3px 0 rgba(0,0,0,.15);padding:0;overflow:hidden;position:relative}
@@ -137,7 +140,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   <div id="canvasWrap"><svg id="pic" viewBox="0 0 400 400"></svg></div>
   <div id="tools">
     <button class="tool" data-t="fill">🪣<b>Fill</b></button><button class="tool" data-t="pencil">✏️<b>Pencil</b></button><button class="tool" data-t="brush">🖌️<b>Brush</b></button><button class="tool" data-t="eraser">🧽<b>Eraser</b></button>
-    <span id="sizes"><button class="size" data-s="0" aria-label="small"><i></i></button><button class="size" data-s="1" aria-label="medium"><i></i></button><button class="size" data-s="2" aria-label="big"><i></i></button></span>
+    <span id="sizes"><button class="size" data-s="0" aria-label="small"><i></i></button><button class="size" data-s="1" aria-label="medium"><i></i></button><button class="size" data-s="2" aria-label="big"><i></i></button><button id="inlines" aria-pressed="false">🖍️<b>In the lines</b></button></span>
   </div>
   <div id="palette"></div>
 </section>
@@ -147,7 +150,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 {
 const $=i=>document.getElementById(i);
 const O='stroke="#2b1a33" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"';
-let n=0;const F=(tag,attrs)=>`<${tag} class="f" data-i="${n++}" fill="#fff" ${O} ${attrs}/>`;
+let n=0;const SH=[];const F=(tag,attrs)=>{SH[n]=[tag,attrs];return `<${tag} class="f" data-i="${n++}" fill="#fff" ${O} ${attrs}/>`;};
 const L=(d,w)=>`<path d="${d}" fill="none" ${O.replace('4"',(w||4)+'"')}/>`;
 const dot=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#2b1a33"/>`;
 function eyes(x,y,gap,r){return F('circle',`cx="${x-gap}" cy="${y}" r="${r}"`)+F('circle',`cx="${x+gap}" cy="${y}" r="${r}"`)+dot(x-gap+2,y+2,r*.5)+dot(x+gap+2,y+2,r*.5);}
@@ -294,29 +297,35 @@ const COLORS=['#c92a2a','#ff4d6d','#ff8787','#e64980','#f783ac','#ff8fab','#ffc9
 const FANCY=['rainbow','rainbowstripes','sparkle','gold','galaxy','stars','hearts','sprinkles','peppermint','stripes','dots','snow','mintchip','sunset','ocean'].map(k=>`url(#${k})`);
 const SIZES={pencil:[3,6,10],brush:[14,26,42]};
 const store={get(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let saved=store.get('ccs_pics')||{},draws=store.get('ccs_draw')||{},mine=store.get('ccs_mine')||[];
+let saved=store.get('ccs_pics')||{},draws=store.get('ccs_draw')||{},mine=store.get('ccs_mine')||[],inLines=!!store.get('ccs_inlines');
+let rid=0,curR=0;
 let cur=null,color=COLORS[1],hist=[],tool='fill',size=1;
 
 const esc=c=>String(c).replace(/[^#a-zA-Z0-9(),.]/g,'');
-const strokeSvg=st=>`<path d="${st[2]}" fill="none" stroke="${esc(st[0])}" stroke-width="${+st[1]}" stroke-linecap="round" stroke-linejoin="round"/>`;
+/* "In the lines": a stroke keeps the index of the shape it started in, and a mask shows it only where that shape is visible */
+function maskSvg(r,k){const cnt=n;let m=`<mask id="m${r}-${k}" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="400"><${SH[k][0]} fill="#fff" stroke="none" ${SH[k][1]}/>`;
+  for(let j=k+1;j<cnt;j++)m+=`<${SH[j][0]} fill="#000" stroke="#000" stroke-width="4" ${SH[j][1]}/>`;return m+'</mask>';}
+function ensureMask(k){if(k==null||$('pic').querySelector(`#m${curR}-${k}`))return;$('masks').insertAdjacentHTML('beforeend',maskSvg(curR,k));}
+const strokeSvg=(st,r)=>`<path${st[3]!=null?` mask="url(#m${r}-${+st[3]})"`:''} d="${st[2]}" fill="none" stroke="${esc(st[0])}" stroke-width="${+st[1]}" stroke-linecap="round" stroke-linejoin="round"/>`;
 function svgFor(p,colors,strokes){
   const base=p.draw();
   let art=base;
   if(colors)art=art.replace(/data-i="(\d+)" fill="#fff"/g,(m,i)=>`data-i="${i}" fill="${esc(colors[i]||'#fff')}"`);
   // a white copy of the picture, multiplied on top, keeps the black lines crisp over brush strokes
   const lines=base.replace(/class="f" data-i="\d+" /g,'');
-  return `<g id="art">${art}</g><g id="ink">${(strokes||[]).map(strokeSvg).join('')}</g><g pointer-events="none" style="mix-blend-mode:multiply">${lines}</g>`;
+  const r=++rid,ks=[...new Set((strokes||[]).map(st=>st[3]).filter(k=>k!=null&&k<n))];
+  return `<defs id="masks">${ks.map(k=>maskSvg(r,k)).join('')}</defs><g id="art">${art}</g><g id="ink">${(strokes||[]).map(st=>strokeSvg(st,r)).join('')}</g><g pointer-events="none" style="mix-blend-mode:multiply">${lines}</g>`;
 }
 function save(){store.set('ccs_pics',saved);store.set('ccs_draw',draws);}
 function home(){
   $('grid').innerHTML=PAGES.map(p=>{const c=saved[p.id],d=draws[p.id];const k=(c?Object.keys(c).length:0)+(d?d.length:0);
-    return`<button class="tile" data-p="${p.id}"><svg viewBox="0 0 400 400">${svgFor(p,c,d).replace(/ id="(art|ink)"/g,'')}</svg><span>${p.name}</span><small>${k?'keep coloring':'new'}</small></button>`;}).join('');
+    return`<button class="tile" data-p="${p.id}"><svg viewBox="0 0 400 400">${svgFor(p,c,d).replace(/ id="(art|ink|masks)"/g,'')}</svg><span>${p.name}</span><small>${k?'keep coloring':'new'}</small></button>`;}).join('');
   $('studio').classList.add('hidden');$('home').classList.remove('hidden');
 }
 $('grid').addEventListener('click',e=>{const b=e.target.closest('.tile');if(b)open(b.dataset.p);});
 function open(id){
   cur=PAGES.find(p=>p.id===id);hist=[];
-  $('pic').innerHTML=svgFor(cur,saved[id],draws[id]);$('title').textContent=cur.name;
+  $('pic').innerHTML=svgFor(cur,saved[id],draws[id]);curR=rid;$('title').textContent=cur.name;
   $('home').classList.add('hidden');$('studio').classList.remove('hidden');
 }
 
@@ -337,11 +346,12 @@ $('palette').addEventListener('click',e=>{const b=e.target.closest('button.sw');
 function tools(){
   document.querySelectorAll('.tool').forEach(b=>b.classList.toggle('on',b.dataset.t===tool));
   $('sizes').classList.toggle('hidden',!SIZES[tool]);
+  $('inlines').classList.toggle('on',inLines);$('inlines').setAttribute('aria-pressed',inLines);
   document.querySelectorAll('.size').forEach((b,i)=>{b.classList.toggle('on',i===size);const d=b.firstElementChild;d.style.width=d.style.height=[8,15,24][i]+'px';d.style.background=color.startsWith('#')?color:'#2b1a33';});
   $('pic').classList.toggle('erasing',tool==='eraser');
   $('pic').classList.toggle('drawing',!!SIZES[tool]);
 }
-$('tools').addEventListener('click',e=>{const t=e.target.closest('.tool'),z=e.target.closest('.size');if(t)tool=t.dataset.t;if(z)size=+z.dataset.s;tools();});
+$('tools').addEventListener('click',e=>{const t=e.target.closest('.tool'),z=e.target.closest('.size');if(t)tool=t.dataset.t;if(z)size=+z.dataset.s;if(e.target.closest('#inlines')){inLines=!inLines;store.set('ccs_inlines',inLines);}tools();});
 
 function burst(x,y){
   const cols=['#ff4d6d','#ffd43b','#4dabf7','#69db7c','#b197fc'];
@@ -371,7 +381,8 @@ $('pic').addEventListener('pointerdown',e=>{
   if(tool==='eraser'){live={erase:true};eraseAt(e,true);return;}
   const w=SIZES[tool][size],p=pt(e);
   live={st:[color,w,`M${p}l0.1 0`],el:null};
-  $('ink').insertAdjacentHTML('beforeend',strokeSvg(live.st));live.el=$('ink').lastElementChild;
+  if(inLines){cur.draw();const t=document.elementFromPoint(e.clientX,e.clientY);const f=t&&t.closest('#art .f');if(f){live.st[3]=+f.dataset.i;ensureMask(live.st[3]);}}
+  $('ink').insertAdjacentHTML('beforeend',strokeSvg(live.st,curR));live.el=$('ink').lastElementChild;
 });
 $('pic').addEventListener('pointermove',e=>{
   if(!live)return;
@@ -388,12 +399,12 @@ $('pic').addEventListener('pointerup',endStroke);$('pic').addEventListener('poin
 $('undo').addEventListener('click',()=>{const h=hist.pop();if(!h)return;
   if(h[0]==='fill'){setFill($('pic').querySelector(`#art [data-i="${h[1]}"]`),h[2]);}
   else if(h[0]==='stroke'){draws[cur.id].pop();$('ink').lastElementChild.remove();save();}
-  else if(h[0]==='erase'){draws[cur.id].splice(h[2],0,h[1]);$('ink').innerHTML=draws[cur.id].map(strokeSvg).join('');save();}
+  else if(h[0]==='erase'){draws[cur.id].splice(h[2],0,h[1]);cur.draw();draws[cur.id].forEach(st=>ensureMask(st[3]));$('ink').innerHTML=draws[cur.id].map(st=>strokeSvg(st,curR)).join('');save();}
 });
 let clearArm=0;
 $('clear').addEventListener('click',()=>{
   if(Date.now()-clearArm>2500){clearArm=Date.now();$('clear').textContent='Sure?';setTimeout(()=>$('clear').textContent='Clear',2500);return;}
-  delete saved[cur.id];delete draws[cur.id];save();hist=[];$('pic').innerHTML=svgFor(cur,null,null);$('clear').textContent='Clear';
+  delete saved[cur.id];delete draws[cur.id];save();hist=[];$('pic').innerHTML=svgFor(cur,null,null);curR=rid;$('clear').textContent='Clear';
 });
 $('back').addEventListener('click',home);
 $('done').addEventListener('click',()=>{
