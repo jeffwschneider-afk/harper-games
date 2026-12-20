@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Color Studio">
+<meta name="theme-color" content="#fff3d6">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+
+<title>Candy Color Studio</title>
+<meta name="claude:search" content="A tap-to-fill coloring book for kids on phones and tablets. Pick a picture like a cupcake character, a gumdrop granny, a gingerbread house or a toothbrush robot, choose candy colors or rainbow, sparkle and stripe fills, and tap each shape to pop color into it. Pictures save as you go.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ink:#3b1450;--bg:#fff3d6}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Fredoka,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button{font-family:inherit;color:inherit;cursor:pointer}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="rainbow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff4d6d"/><stop offset=".2" stop-color="#ff922b"/><stop offset=".4" stop-color="#ffd43b"/><stop offset=".6" stop-color="#69db7c"/><stop offset=".8" stop-color="#4dabf7"/><stop offset="1" stop-color="#b197fc"/>
+    </linearGradient>
+    <pattern id="sparkle" width="24" height="24" patternUnits="userSpaceOnUse">
+      <rect width="24" height="24" fill="#e599f7"/><circle cx="6" cy="6" r="2.5" fill="#fff"/><circle cx="18" cy="16" r="1.8" fill="#fff59d"/><path d="M17 3l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="#fff"/>
+    </pattern>
+    <pattern id="stripes" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="20" height="20" fill="#fff"/><rect width="10" height="20" fill="#ff4d6d"/>
+    </pattern>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <rect width="22" height="22" fill="#ffe066"/><circle cx="6" cy="6" r="4" fill="#ff6b9a"/><circle cx="17" cy="17" r="4" fill="#4dabf7"/>
+    </pattern>
+    <pattern id="sprinkles" width="40" height="40" patternUnits="userSpaceOnUse">
+      <rect width="40" height="40" fill="#ffc9de"/><g stroke-width="3.5" stroke-linecap="round"><path d="M5 8l6 3" stroke="#4dabf7"/><path d="M22 5l3 6" stroke="#ffd43b"/><path d="M32 18l6-2" stroke="#69db7c"/><path d="M12 26l-2 6" stroke="#ff4d6d"/><path d="M26 30l6 3" stroke="#b197fc"/></g>
+    </pattern>
+  </defs>
+</svg>
+
+<style>
+#home{height:100%;overflow:auto;padding:max(18px,env(safe-area-inset-top)) 16px 30px}
+#home header{max-width:1100px;margin:0 auto 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#home h1{margin:0;font-size:clamp(34px,6vw,52px);line-height:1.05}
+#home h1 b{color:#ff4d6d}#home h1 i{font-style:normal;color:#4dabf7}#home h1 u{text-decoration:none;color:#40c057}
+#home p{margin:0;font-size:17px;opacity:.8}
+.grid{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.tile{background:#fff;border:0;border-radius:22px;padding:10px;box-shadow:0 5px 0 #f0d9a8;text-align:center;font-size:16px;font-weight:700}
+.tile:active{transform:translateY(3px);box-shadow:0 2px 0 #f0d9a8}
+.tile svg{width:100%;aspect-ratio:1;display:block;border-radius:14px;background:#fff}
+.tile span{display:block;margin-top:6px}
+.tile small{display:block;font-weight:500;font-size:12px;opacity:.6}
+</style>
+<section id="home">
+  <header><div><h1><b>Candy</b> <i>Color</i> <u>Studio</u></h1><p>Pick a picture, pick a color, tap to pop it in!</p></div></header>
+  <div class="grid" id="grid"></div>
+</section>
+
+<style>
+#studio{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
+#top{display:flex;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top)) 12px 8px}
+#top h2{flex:1;margin:0;font-size:22px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb{min-width:52px;min-height:48px;border:0;border-radius:16px;background:#fff;box-shadow:0 4px 0 #f0d9a8;font-size:15px;font-weight:700;padding:0 12px}
+.tb:active{transform:translateY(3px);box-shadow:0 1px 0 #f0d9a8}
+.tb.done{background:#40c057;color:#fff;box-shadow:0 4px 0 #2b8a3e}
+#canvasWrap{flex:1;display:flex;align-items:center;justify-content:center;padding:4px 10px;min-height:0;position:relative}
+#pic{width:300px;height:300px;background:#fff;border-radius:26px;box-shadow:0 6px 0 #f0d9a8;touch-action:manipulation}
+#pic .f{cursor:pointer;transition:fill .15s}
+#palette{display:flex;gap:10px;overflow-x:auto;padding:10px 14px max(14px,env(safe-area-inset-bottom));scroll-snap-type:x proximity}
+.sw{flex:none;width:52px;height:52px;border-radius:50%;border:4px solid #fff;box-shadow:0 3px 0 rgba(0,0,0,.15);scroll-snap-align:center;padding:0}
+.sw.on{transform:scale(1.18);box-shadow:0 0 0 4px var(--ink)}
+.pop{position:absolute;width:12px;height:12px;border-radius:50%;pointer-events:none;animation:pop .6s ease-out forwards}
+@keyframes pop{from{transform:translate(0,0) scale(1);opacity:1}to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+#yay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(59,20,80,.35);font-size:48px;font-weight:700;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.25);text-align:center;padding:20px}
+</style>
+<section id="studio" class="hidden">
+  <div id="top">
+    <button class="tb" id="back" aria-label="Back to pictures">◀ Pics</button>
+    <button class="tb" id="undo">Undo</button>
+    <h2 id="title"></h2>
+    <button class="tb" id="clear">Clear</button>
+    <button class="tb done" id="done">Done!</button>
+  </div>
+  <div id="canvasWrap"><svg id="pic" viewBox="0 0 400 400"></svg></div>
+  <div id="palette"></div>
+</section>
+<div id="yay" class="hidden"></div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const O='stroke="#2b1a33" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"';
+let n=0;const F=(tag,attrs)=>`<${tag} class="f" data-i="${n++}" fill="#fff" ${O} ${attrs}/>`;
+const L=(d,w)=>`<path d="${d}" fill="none" ${O.replace('4"',(w||4)+'"')}/>`;
+const dot=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#2b1a33"/>`;
+function eyes(x,y,gap,r){return F('circle',`cx="${x-gap}" cy="${y}" r="${r}"`)+F('circle',`cx="${x+gap}" cy="${y}" r="${r}"`)+dot(x-gap+2,y+2,r*.5)+dot(x+gap+2,y+2,r*.5);}
+function bg(){return F('rect','x="2" y="2" width="396" height="300" stroke="none"')+F('rect','x="2" y="300" width="396" height="98" stroke="none"');}
+function slices(x0,x1,y0,x2,x3,y1,k){let s='';for(let i=0;i<k;i++){const a=x0+(x1-x0)*i/k,b=x0+(x1-x0)*(i+1)/k,c=x2+(x3-x2)*(i+1)/k,d=x2+(x3-x2)*i/k;s+=F('path',`d="M${a} ${y0}L${b} ${y0}L${c} ${y1}L${d} ${y1}Z"`);}return s;}
+function legs(x,y){return F('rect',`x="${x-38}" y="${y}" width="18" height="36" rx="8"`)+F('rect',`x="${x+20}" y="${y}" width="18" height="36" rx="8"`)+F('ellipse',`cx="${x-32}" cy="${y+40}" rx="22" ry="12"`)+F('ellipse',`cx="${x+32}" cy="${y+40}" rx="22" ry="12"`);}
+function sun(x,y){let s=F('circle',`cx="${x}" cy="${y}" r="26"`);for(let i=0;i<8;i++){const a=i*Math.PI/4;s+=L(`M${x+Math.cos(a)*34} ${y+Math.sin(a)*34}L${x+Math.cos(a)*46} ${y+Math.sin(a)*46}`);}return s;}
+function cloud(x,y){return F('path',`d="M${x} ${y}q-30 0-30-20q0-22 26-20q6-22 32-16q16-14 34 2q24-2 24 20q0 34-28 34z"`);}
+
+const PAGES=[
+ {id:'kim',name:'Kim Cupcake',draw(){n=0;return bg()+sun(340,60)+legs(200,318)+
+   slices(110,290,232,132,268,330,5)+
+   F('path','d="M96 238q-14-44 30-56q-4-48 46-52q26-40 58 0q50 2 46 52q44 12 30 56z"')+
+   F('circle','cx="200" cy="96" r="20"')+
+   F('path','d="M206 64l44-26l6 46z"')+F('path','d="M194 64l-44-26l-6 46z"')+F('circle','cx="200" cy="64" r="12"')+
+   F('rect','x="140" y="170" width="20" height="9" rx="4" transform="rotate(-25 150 174)"')+F('rect','x="236" y="160" width="20" height="9" rx="4" transform="rotate(30 246 164)"')+F('rect','x="190" y="150" width="20" height="9" rx="4"')+F('rect','x="250" y="205" width="20" height="9" rx="4" transform="rotate(-15 260 209)"')+
+   eyes(200,270,24,15)+L('M182 300q18 16 36 0')+F('ellipse','cx="150" cy="292" rx="10" ry="6"')+F('ellipse','cx="250" cy="292" rx="10" ry="6"');}},
+ {id:'granny',name:'Granny Gumdrop',draw(){n=0;return bg()+cloud(70,80)+legs(200,318)+
+   F('path','d="M96 330q-14-190 104-196q118 6 104 196z"')+
+   F('path','d="M110 200q-20-40 14-56q0-40 40-38q20-30 56-12q40-14 50 24q40 6 26 50q-30-20-70-14q-60-14-116 46z"')+
+   F('circle','cx="200" cy="92" r="26"')+
+   eyes(200,232,30,14)+L('M156 232a22 22 0 1 0 44 0a22 22 0 1 0-44 0M200 232a22 22 0 1 0 44 0a22 22 0 1 0-44 0',3)+L('M184 268q16 12 32 0')+
+   [150,170,190,210,230,250].map((x,i)=>F('circle',`cx="${x}" cy="${292+Math.abs(i-2.5)*-3}" r="9"`)).join('')+
+   F('circle','cx="132" cy="190" r="6"')+F('circle','cx="270" cy="200" r="6"')+F('circle','cx="120" cy="300" r="6"');}},
+ {id:'raina',name:'Raina Reese',draw(){n=0;return bg()+sun(60,60)+legs(200,318)+
+   slices(100,300,206,124,276,326,7)+
+   F('ellipse','cx="200" cy="204" rx="104" ry="18"')+
+   F('path','d="M100 200q0-96 100-98q100 2 100 98z"')+
+   F('path','d="M104 150q-60-10-60 60q30-20 64-30z"')+F('circle','cx="110" cy="146" r="16"')+
+   eyes(200,256,26,14)+L('M180 286q20 16 40 0')+F('ellipse','cx="152" cy="280" rx="10" ry="6"')+F('ellipse','cx="248" cy="280" rx="10" ry="6"')+
+   L('M160 140q20-14 40 0',3);}},
+ {id:'house',name:'Gingerbread House',draw(){n=0;return bg()+sun(340,60)+cloud(60,70)+
+   F('rect','x="96" y="180" width="208" height="150"')+
+   F('path','d="M80 190L200 86L320 190z"')+F('rect','x="250" y="96" width="30" height="58"')+
+   L('M84 196q12 12 24 0q12 12 24 0q12 12 24 0q12 12 24 0q12 12 24 0q12 12 24 0q12 12 24 0q12 12 24 0q12 12 24 0q12 12 24 0',4)+
+   F('path','d="M176 330v-60q24-30 48 0v60z"')+F('circle','cx="214" cy="302" r="5"')+
+   F('rect','x="114" y="214" width="44" height="44" rx="6"')+F('rect','x="242" y="214" width="44" height="44" rx="6"')+
+   L('M136 214v44M114 236h44M264 214v44M242 236h44',3)+
+   F('circle','cx="200" cy="146" r="16"')+F('circle','cx="150" cy="164" r="10"')+F('circle','cx="250" cy="164" r="10"')+
+   F('rect','x="56" y="250" width="14" height="80" rx="6"')+F('circle','cx="63" cy="246" r="20"')+
+   F('rect','x="330" y="250" width="14" height="80" rx="6"')+F('circle','cx="337" cy="246" r="20"');}},
+ {id:'garden',name:'Sprinkle Flower',draw(){n=0;let s=bg()+sun(340,60)+cloud(70,70)+
+   L('M200 380q-10-80 0-160',6)+F('path','d="M196 320q-50-10-70-50q50 0 70 40z"')+F('path','d="M204 300q50-10 70-50q-50 0-70 40z"');
+   for(let i=0;i<8;i++){const a=i*Math.PI/4;s+=F('ellipse',`cx="${200+Math.cos(a)*56}" cy="${170+Math.sin(a)*56}" rx="34" ry="24" transform="rotate(${i*45} ${200+Math.cos(a)*56} ${170+Math.sin(a)*56})"`);}
+   return s+F('circle','cx="200" cy="170" r="40"')+eyes(200,162,14,9)+L('M186 184q14 12 28 0')+
+   F('circle','cx="80" cy="340" r="14"')+F('circle','cx="120" cy="356" r="10"')+F('circle','cx="300" cy="346" r="14"')+F('circle','cx="340" cy="360" r="10"');}},
+ {id:'icecream',name:'Ice Cream Tower',draw(){n=0;return bg()+sun(60,60)+
+   F('path','d="M140 236L260 236L200 380z"')+L('M160 256l60 60M190 246l40 40M220 246l20 20M150 266l60 90M240 266l-60 90M210 246l-40 80',3)+
+   F('circle','cx="160" cy="222" r="44"')+F('circle','cx="240" cy="222" r="44"')+F('circle','cx="200" cy="160" r="50"')+F('circle','cx="200" cy="96" r="40"')+
+   F('circle','cx="204" cy="48" r="16"')+L('M204 34q6-20 22-24',3)+
+   eyes(200,154,18,10)+L('M184 178q16 12 32 0')+
+   F('rect','x="146" y="206" width="16" height="7" rx="3" transform="rotate(30 154 209)"')+F('rect','x="236" y="200" width="16" height="7" rx="3" transform="rotate(-20 244 203)"')+F('rect','x="186" y="86" width="16" height="7" rx="3"')+F('rect','x="214" y="104" width="16" height="7" rx="3" transform="rotate(40 222 107)"');}},
+ {id:'robot',name:'Toothbrush Robot',draw(){n=0;return bg()+cloud(300,70)+legs(200,318)+
+   F('rect','x="150" y="150" width="100" height="170" rx="22"')+
+   F('rect','x="140" y="60" width="120" height="70" rx="16"')+
+   [0,1,2,3,4].map(i=>F('rect',`x="${88}" y="${66+i*12}" width="54" height="10" rx="5"`)).join('')+
+   F('rect','x="162" y="176" width="76" height="36" rx="12"')+F('circle','cx="184" cy="194" r="8"')+F('circle','cx="216" cy="194" r="8"')+
+   F('path','d="M150 230l-44 30l10 14l40-24z"')+F('path','d="M250 230l44 30l-10 14l-40-24z"')+
+   L('M260 70l20-30',4)+F('circle','cx="282" cy="36" r="10"')+
+   F('path','d="M200 236l-14 24h12l-6 22l20-30h-12l8-16z"')+F('circle','cx="200" cy="296" r="10"');}}
+];
+
+const COLORS=['#ff4d6d','#ff8fab','#ff922b','#ffd43b','#fff3a0','#a9e34b','#40c057','#20c997','#74c0fc','#4dabf7','#4263eb','#b197fc','#7950f2','#e599f7','#b5651d','#ffd8a8','#868e96','#2b1a33','#ffffff','url(#rainbow)','url(#sparkle)','url(#stripes)','url(#dots)','url(#sprinkles)'];
+const SWATCH={'url(#rainbow)':'linear-gradient(135deg,#ff4d6d,#ffd43b,#69db7c,#4dabf7,#b197fc)','url(#sparkle)':'radial-gradient(circle at 30% 30%,#fff 0 3px,transparent 4px),radial-gradient(circle at 70% 65%,#fff59d 0 3px,transparent 4px),#e599f7','url(#stripes)':'repeating-linear-gradient(45deg,#ff4d6d 0 7px,#fff 7px 14px)','url(#dots)':'radial-gradient(circle at 30% 30%,#ff6b9a 0 5px,transparent 6px),radial-gradient(circle at 70% 70%,#4dabf7 0 5px,transparent 6px),#ffe066','url(#sprinkles)':'linear-gradient(30deg,transparent 40%,#4dabf7 40% 50%,transparent 50%),linear-gradient(-40deg,transparent 60%,#ffd43b 60% 70%,transparent 70%),#ffc9de'};
+const store={get(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let saved=store.get('ccs_pics')||{},cur=null,color=COLORS[0],hist=[];
+
+function svgFor(p,colors){
+  let s=p.draw();
+  if(colors)s=s.replace(/data-i="(\d+)" fill="#fff"/g,(m,i)=>`data-i="${i}" fill="${colors[i]||'#fff'}"`);
+  return s;
+}
+function home(){
+  $('grid').innerHTML=PAGES.map(p=>{const c=saved[p.id];const k=c?Object.keys(c).length:0;
+    return`<button class="tile" data-p="${p.id}"><svg viewBox="0 0 400 400">${svgFor(p,c)}</svg><span>${p.name}</span><small>${k?'keep coloring':'new'}</small></button>`;}).join('');
+  $('studio').classList.add('hidden');$('home').classList.remove('hidden');
+}
+$('grid').addEventListener('click',e=>{const b=e.target.closest('.tile');if(b)open(b.dataset.p);});
+function open(id){
+  cur=PAGES.find(p=>p.id===id);hist=[];
+  $('pic').innerHTML=svgFor(cur,saved[id]);$('title').textContent=cur.name;
+  $('home').classList.add('hidden');$('studio').classList.remove('hidden');
+}
+function paint(){ $('palette').innerHTML=COLORS.map(c=>`<button class="sw${c===color?' on':''}" data-c="${c}" style="background:${SWATCH[c]||c}" aria-label="color"></button>`).join(''); }
+$('palette').addEventListener('click',e=>{const b=e.target.closest('.sw');if(!b)return;color=b.dataset.c;paint();});
+paint();
+function burst(x,y){
+  const cols=['#ff4d6d','#ffd43b','#4dabf7','#69db7c','#b197fc'];
+  for(let i=0;i<10;i++){const d=document.createElement('div');d.className='pop';const a=Math.random()*6.28,r=30+Math.random()*40;
+    d.style.cssText=`left:${x-6}px;top:${y-6}px;background:${cols[i%5]};--dx:${Math.cos(a)*r}px;--dy:${Math.sin(a)*r}px`;document.body.appendChild(d);setTimeout(()=>d.remove(),650);}
+}
+$('pic').addEventListener('click',e=>{
+  const el=e.target.closest('.f');if(!el)return;
+  const i=el.dataset.i,before=el.getAttribute('fill');if(before===color)return;
+  hist.push([i,before]);el.setAttribute('fill',color);
+  (saved[cur.id]=saved[cur.id]||{})[i]=color;store.set('ccs_pics',saved);
+  burst(e.clientX,e.clientY);
+});
+$('undo').addEventListener('click',()=>{const h=hist.pop();if(!h)return;const el=$('pic').querySelector(`[data-i="${h[0]}"]`);el.setAttribute('fill',h[1]);if(h[1]==='#fff')delete saved[cur.id][h[0]];else saved[cur.id][h[0]]=h[1];store.set('ccs_pics',saved);});
+let clearArm=0;
+$('clear').addEventListener('click',()=>{
+  if(Date.now()-clearArm>2500){clearArm=Date.now();$('clear').textContent='Sure?';setTimeout(()=>$('clear').textContent='Clear',2500);return;}
+  delete saved[cur.id];store.set('ccs_pics',saved);hist=[];$('pic').innerHTML=svgFor(cur,null);$('clear').textContent='Clear';
+});
+$('back').addEventListener('click',home);
+$('done').addEventListener('click',()=>{
+  const y=$('yay');y.textContent=['Beautiful!','So colorful!','Masterpiece!','Wow, Harper!'][Math.floor(Math.random()*4)];y.classList.remove('hidden');
+  const r=$('pic').getBoundingClientRect();for(let k=0;k<5;k++)setTimeout(()=>burst(r.left+Math.random()*r.width,r.top+Math.random()*r.height),k*120);
+  setTimeout(()=>{y.classList.add('hidden');home();},1500);
+});
+function fit(){const w=$('canvasWrap');const z=Math.max(120,Math.min(w.clientWidth-20,w.clientHeight-8));$('pic').style.width=$('pic').style.height=z+'px';}
+addEventListener('resize',fit);
+new ResizeObserver(fit).observe($('canvasWrap'));
+home();
+}
+</script>
+</body>
+</html>
