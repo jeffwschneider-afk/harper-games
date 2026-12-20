@@ -67,7 +67,7 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
     <div class="levels" id="levels"></div>
     <div class="row">
       <button class="go soft" id="looksBtn">Cupcakes</button>
-      <button class="go soft" id="practiceBtn">Practice: off</button>
+      <button class="go soft" id="practiceBtn">Checkpoints: on</button>
       <button class="go soft" id="soundBtn">Music: on</button>
     </div>
     <p class="tip">Tap to jump. Hold to keep jumping!</p>
@@ -91,7 +91,7 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
       <button class="go soft" id="restartBtn">Start over</button>
     </div>
     <div class="row">
-      <button class="go soft" id="practice2Btn">Practice: off</button>
+      <button class="go soft" id="practice2Btn">Checkpoints: on</button>
       <button class="go soft" id="menuBtn">Levels</button>
     </div>
   </div>
@@ -119,7 +119,8 @@ const cv=$('c'),g=cv.getContext('2d');
 let W=0,H=0,DPR=1,U=40,GY=300;
 
 // ---------- physics (one unit = one cupcake) ----------
-const SPD=8.4,G=67.2,JV=16.8,PADV=23,ORBV=17.5,FLYUP=40,FLYG=36,FLYMAX=7.5,DT=1/240;
+// Same jumps as before, played at 80% speed so there is more time to react.
+const SPD=6.72,G=43,JV=13.44,PADV=18.4,ORBV=14,FLYUP=25.6,FLYG=23,FLYMAX=6,DT=1/240;
 
 // ---------- levels ----------
 function build(fn){
@@ -200,13 +201,13 @@ const LOOKS=[
 
 // ---------- save ----------
 const SAVE_KEY='cd_save';
-let SV={best:[0,0,0],got:[[],[],[]],look:'kim',music:true,practice:false};
+let SV={best:[0,0,0],got:[[],[],[]],look:'kim',music:true,cpOn:true};
 try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(s)SV=Object.assign(SV,s);}catch(e){}
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(SV));}catch(e){}}
 function totalCherries(){let n=0;for(const a of SV.got)for(const v of a)if(v)n++;return n;}
 
 // ---------- game state ----------
-let S='menu',LVi=0,LV=LEVELS[0],P=null,hold=false,acc=0,attempt=1,cps=[],cpTimer=0,deadT=0,camX=0,camY=0,menuT=0,parts=[],flash=0,practice=!!SV.practice,newGot=0,time=0;
+let readyT=0,S='menu',LVi=0,LV=LEVELS[0],P=null,hold=false,acc=0,attempt=1,cps=[],cpTimer=0,deadT=0,camX=0,camY=0,menuT=0,parts=[],flash=0,practice=SV.cpOn!==false,newGot=0,time=0;
 function newP(){return {x:0,y:0,vy:0,mode:'run',ceil:7,ground:true,used:0,got:0,i0:0,padT:0,rot:0};}
 function bit(m,k){return Math.floor(m/Math.pow(2,k))%2===1;}
 function overlap(ax,ay,aw,ah,bx,by,bw,bh){return ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by;}
@@ -241,9 +242,9 @@ function step(P,hold,LV,fat){
     switch(o.t){
       case 'b':{const top=o.y+o.h;if(P.y>=top-1e-6||P.y+1<=o.y+1e-6)break;
         if(overlap(hx,hy,hw,hh,o.x-fat,o.y-fat,o.w+2*fat,o.h+fat))return 'dead';break;}
-      case 's':if(overlap(hx,hy,hw,hh,o.x+.3-fat,o.y,.4+2*fat,.55+fat))return 'dead';break;
-      case 'm':if(overlap(hx,hy,hw,hh,o.x+.3-fat,o.y,.4+2*fat,.3+fat))return 'dead';break;
-      case 'h':if(overlap(hx,hy,hw,hh,o.x+.3-fat,o.y+.45-fat,.4+2*fat,.55+fat))return 'dead';break;
+      case 's':if(overlap(hx,hy,hw,hh,o.x+.34-fat,o.y,.32+2*fat,.48+fat))return 'dead';break;
+      case 'm':if(overlap(hx,hy,hw,hh,o.x+.34-fat,o.y,.32+2*fat,.25+fat))return 'dead';break;
+      case 'h':if(overlap(hx,hy,hw,hh,o.x+.34-fat,o.y+.52-fat,.32+2*fat,.48+fat))return 'dead';break;
       case 'p':if(P.padT<=0&&overlap(P.x,P.y,1,1,o.x+.1,o.y,.8,.3)){P.vy=P.mode==='fly'?FLYMAX:PADV;P.ground=false;P.padT=.2;}break;
       case 'o':if(hold&&!bit(P.used,o.k)){const dx=P.x+.5-(o.x+.5),dy=P.y+.5-(o.y+.5);if(dx*dx+dy*dy<1.1){P.used+=Math.pow(2,o.k);P.vy=P.mode==='fly'?FLYMAX:ORBV;P.ground=false;}}break;
       case 'c':if(!bit(P.got,o.k)){const dx=P.x+.5-(o.x),dy=P.y+.5-(o.y);if(dx*dx+dy*dy<.9)P.got+=Math.pow(2,o.k);}break;
@@ -471,7 +472,7 @@ function draw(){
   for(const o of LV.objs){if(o.x2<x0)continue;if(o.x>x1)break;drawObj(o,T);}
   drawFinish(T);
   // attempt label at the start
-  if(S!=='menu'){const ax=sx(attempt>0?3:3);if(ax>-U*6){g.fillStyle='rgba(255,255,255,.9)';g.font=`700 ${U*.6}px Fredoka,system-ui`;g.textAlign='left';g.textBaseline='middle';g.strokeStyle='rgba(74,20,48,.45)';g.lineWidth=U*.12;const txt=practice?'Practice':'Attempt '+attempt;g.strokeText(txt,ax,sy(4.2));g.fillText(txt,ax,sy(4.2));}}
+  if(S!=='menu'){const ax=sx(attempt>0?3:3);if(ax>-U*6){g.fillStyle='rgba(255,255,255,.9)';g.font=`700 ${U*.6}px Fredoka,system-ui`;g.textAlign='left';g.textBaseline='middle';g.strokeStyle='rgba(74,20,48,.45)';g.lineWidth=U*.12;const txt='Attempt '+attempt;g.strokeText(txt,ax,sy(4.2));g.fillText(txt,ax,sy(4.2));}}
   // checkpoints
   if(practice&&S!=='menu')for(const cp of cps){const cx=sx(cp.x+.5),cy=sy(cp.y+.5);if(cx<-U||cx>W+U)continue;g.save();g.translate(cx,cy);g.rotate(Math.PI/4);g.fillStyle='rgba(60,196,106,.85)';g.fillRect(-U*.18,-U*.18,U*.36,U*.36);g.restore();}
   // player
@@ -490,7 +491,7 @@ function draw(){
     const pr=Math.min(1,P.x/LV.len);g.fillStyle='#2f9e44';rr(g,bx+3,by+3,Math.max(10,(bw-6)*pr),10,5);g.fill();
     g.fillStyle='#4a1430';g.font='700 16px Fredoka,system-ui';g.textAlign='left';g.textBaseline='middle';g.fillText(Math.floor(pr*100)+'%',bx+bw+8,by+8);
     // cherries this run
-    for(let k=0;k<LV.cherries;k++){const has=bit(P.got,k)||(!practice&&SV.got[LVi]&&SV.got[LVi][k]);g.globalAlpha=bit(P.got,k)?1:has?.55:.25;g.fillStyle='#e8213b';circ(g,bx-14-k*22,by+9,8);}
+    for(let k=0;k<LV.cherries;k++){const has=bit(P.got,k)||(SV.got[LVi]&&SV.got[LVi][k]);g.globalAlpha=bit(P.got,k)?1:has?.55:.25;g.fillStyle='#e8213b';circ(g,bx-14-k*22,by+9,8);}
     g.globalAlpha=1;
   }
   if(flash>0){g.fillStyle=`rgba(255,255,255,${flash})`;g.fillRect(0,0,W,H);}
@@ -527,31 +528,39 @@ function die(){
   S='dead';deadT=.9;sfx('pop');hold=false;
   const L=LOOKS.find(l=>l.id===SV.look)||LOOKS[0];
   for(let i=0;i<34;i++){const a=Math.random()*TAU,sp=2+Math.random()*7;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp+3,life:.9,max:.9,r:.06+Math.random()*.1,sq:i%2===0,a:Math.random()*3,c:i%3===0?L.fro:L.spr[i%L.spr.length],grav:1});}
-  if(!practice){musicStop();const pc=Math.floor(Math.min(1,P.x/LV.len)*100);if(pc>SV.best[LVi]){SV.best[LVi]=pc;save();}}
+  if(!practice)musicStop();
+  {const pc=Math.floor(Math.min(1,P.x/LV.len)*100);if(pc>SV.best[LVi]){SV.best[LVi]=pc;save();}}
+}
+// A checkpoint only goes where nothing tricky is right ahead, so she never comes back just before a spike.
+function safeAhead(){
+  for(let i=P.i0;i<LV.objs.length;i++){const o=LV.objs[i];if(o.x>P.x+3.5)break;if(o.x2<P.x+.5)continue;
+    if(o.t==='b'){if(P.mode==='fly'||(o.y+o.h>P.y+.05&&o.y<P.y+1.5))return false;}
+    else if('smhop'.includes(o.t))return false;}
+  return true;
 }
 function respawn(){
-  if(practice&&cps.length){beginAttempt(true);}
+  if(practice&&cps.length){attempt++;beginAttempt(true);S='ready';readyT=.6;}
   else{attempt++;beginAttempt(false);}
 }
 function win(){
   S='win';hold=false;musicStop();sfx('win');$('pauseBtn').classList.add('hidden');
   for(let i=0;i<80;i++){parts.push({x:P.x-3+Math.random()*6,y:P.y+3+Math.random()*3,vx:(Math.random()-.5)*6,vy:Math.random()*6,life:1.6,max:1.6,r:.08+Math.random()*.08,sq:true,a:Math.random()*3,c:['#ff5fa2','#ffd84a','#5fd3ff','#3cc46a','#9b5cff'][i%5],grav:.4});}
   let got=0,fresh=0;
-  if(!practice){
+  {
     SV.best[LVi]=100;SV.got[LVi]=SV.got[LVi]||[];
     for(let k=0;k<LV.cherries;k++){if(bit(P.got,k)){got++;if(!SV.got[LVi][k])fresh++;SV.got[LVi][k]=true;}}
     save();
   }
   setTimeout(()=>{
-    $('winTitle').textContent=practice?'Practice done!':['You did it!','Sweet!','Amazing!'][LVi%3];
-    $('winCh').textContent=practice?'':'Cherries: '+'🍒'.repeat(got)+'⚪'.repeat(LV.cherries-got);
+    $('winTitle').textContent=['You did it!','Sweet!','Amazing!'][LVi%3];
+    $('winCh').textContent='Cherries: '+'🍒'.repeat(got)+'⚪'.repeat(LV.cherries-got);
     const unlocked=LOOKS.filter(l=>l.need>0&&l.need<=totalCherries()&&l.need>totalCherries()-fresh);
-    $('winMsg').textContent=practice?'Now try it without checkpoints!':unlocked.length?'New cupcake unlocked: '+unlocked.map(l=>l.name).join(' and ')+'!':(attempt===1?'First try! Wow!':'It took '+attempt+' tries. Great job!');
+    $('winMsg').textContent=unlocked.length?'New cupcake unlocked: '+unlocked.map(l=>l.name).join(' and ')+'!':(attempt===1?'First try! Wow!':'It took '+attempt+' tries. Great job!');
     $('nextBtn').classList.toggle('hidden',LVi>=LEVELS.length-1);
     drawHeroes();show('winScr');
   },1300);
 }
-function pause(){if(S!=='play'&&S!=='dead')return;S='paused';hold=false;musicStop();show('pauseScr');syncPractice();}
+function pause(){if(S!=='play'&&S!=='dead'&&S!=='ready')return;S='paused';hold=false;musicStop();show('pauseScr');syncPractice();}
 function toMenu(){S='menu';musicStop();P=null;$('pauseBtn').classList.add('hidden');hide('pauseScr');hide('winScr');renderMenu();show('menu');resize();}
 function show(id){$(id).classList.remove('hidden');}
 function hide(id){$(id).classList.add('hidden');}
@@ -569,7 +578,7 @@ function renderMenu(){
   syncPractice();$('soundBtn').textContent='Music: '+(SV.music?'on':'off');
   drawHeroes();
 }
-function syncPractice(){for(const id of['practiceBtn','practice2Btn']){const b=$(id);b.textContent='Practice: '+(practice?'on':'off');b.classList.toggle('on',practice);}}
+function syncPractice(){for(const id of['practiceBtn','practice2Btn']){const b=$(id);b.textContent='Checkpoints: '+(practice?'on':'off');b.classList.toggle('on',practice);}}
 function drawHeroes(){
   for(const id of['hero','winHero']){const c=$(id).getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,999,999);const s=$(id).width;c.translate(s/2,s*.54);drawCup(c,s*.8,SV.look,0,true,false,0);}
 }
@@ -587,11 +596,11 @@ function renderLooks(){
 
 // ---------- input ----------
 function isUI(e){return e.target!==cv;}
-window.addEventListener('pointerdown',e=>{audioInit();if(isUI(e))return;if(S==='play'){hold=true;e.preventDefault();}},{passive:false});
+window.addEventListener('pointerdown',e=>{audioInit();if(isUI(e))return;if(S==='play'||S==='ready'){hold=true;e.preventDefault();}},{passive:false});
 window.addEventListener('pointerup',()=>{hold=false;});
 window.addEventListener('pointercancel',()=>{hold=false;});
 window.addEventListener('keydown',e=>{
-  if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){if(S==='play'){hold=true;audioInit();}e.preventDefault();}
+  if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){if(S==='play'||S==='ready'){hold=true;audioInit();}e.preventDefault();}
   if(e.code==='Escape'||e.code==='KeyP'){if(S==='paused'){resume();}else pause();}
 });
 window.addEventListener('keyup',e=>{if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW')hold=false;});
@@ -603,7 +612,7 @@ $('restartBtn').onclick=()=>{hide('pauseScr');cps=[];attempt++;beginAttempt(fals
 $('menuBtn').onclick=toMenu;$('winMenuBtn').onclick=toMenu;
 $('againBtn').onclick=()=>startLevel(LVi);
 $('nextBtn').onclick=()=>startLevel(Math.min(LEVELS.length-1,LVi+1));
-function togglePractice(){practice=!practice;SV.practice=practice;save();syncPractice();if(S==='paused'){cps=[];}}
+function togglePractice(){practice=!practice;SV.cpOn=practice;save();syncPractice();if(S==='paused'){cps=[];}}
 $('practiceBtn').onclick=togglePractice;$('practice2Btn').onclick=togglePractice;
 $('soundBtn').onclick=()=>{SV.music=!SV.music;save();$('soundBtn').textContent='Music: '+(SV.music?'on':'off');if(!SV.music)musicStop();};
 $('looksBtn').onclick=()=>{renderLooks();hide('menu');show('looksScr');};
@@ -625,10 +634,11 @@ function frame(now){
       else{const tg=-P.vy*.06;P.rot+=(tg-P.rot)*Math.min(1,DT*15);}
       if(r==='dead'){die();break;}
       if(r==='win'){win();break;}
-      if(practice){cpTimer+=DT;if(cpTimer>1.4&&(P.ground||P.mode==='fly')&&P.x>2){cpTimer=0;const cp=Object.assign({},P);cps.push(cp);}}
+      if(practice){cpTimer+=DT;if(cpTimer>0.9&&(P.ground||P.mode==='fly')&&P.x>2&&safeAhead()){cpTimer=0;const cp=Object.assign({},P);cps.push(cp);}}
     }
     camUpdate(dt,false);
   }else if(S==='dead'){deadT-=dt;if(deadT<=0)respawn();}
+  else if(S==='ready'){readyT-=dt;if(readyT<=0){S='play';acc=0;}camUpdate(dt,false);}
   else if(S==='win'){P.x+=SPD*dt;P.rot*=.9;}
   else if(S==='menu'){menuT+=dt;camX=menuT*3;camY=0;}
   for(const p of parts){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.grav)p.vy-=18*p.grav*dt;if(p.sq)p.a+=dt*6;}
