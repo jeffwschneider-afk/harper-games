@@ -412,6 +412,8 @@ function musicStart(n){
 function musicStop(){if(AU.timer)clearInterval(AU.timer);AU.timer=null;}
 function musicTick(){
   const sg=SONGS[AU.song],sp=60/sg.bpm/4;
+  // if the iPad paused the sound for a while, skip ahead instead of playing every missed note at once
+  if(AU.next<AU.ctx.currentTime-.2)AU.next=AU.ctx.currentTime+.05;
   while(AU.next<AU.ctx.currentTime+.12){
     const t=AU.next,i=AU.i,bar=sg.bars[Math.floor(i/16)%4],s=i%16;
     if(s%4===0)tone(sg.key-24+bar[0],t,sp*3.5,'triangle',.22);
