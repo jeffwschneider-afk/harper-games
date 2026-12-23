@@ -206,7 +206,17 @@ function build(fn,autoEn,hop){
     // Combo train: three bad guys spaced so bouncing off one lands you on the next.
     train:(x,gap=4)=>{for(let i=0;i<3;i++)A.en(x+i*gap,0,.5);},
     // Boss: the same big bad guy waits at 3 spots; squish him at each one (he hops to the next).
-    boss:(x,name)=>{L.push({t:'A',x:x-8,y:0,w:1,name});for(let i=0;i<3;i++)L.push({t:'B',x:x+i*18,y:0,w:3,st:i,k:ens++});A.en(x+9,0,2);},
+    // Every world's boss moves in its own way (bossPos below); this lays out the ground around the 3 spots.
+    boss:(x,name,w)=>{
+      const spot=(i,bx,y=0)=>L.push({t:'B',x:bx-(w?4:0),off:w?4:0,y,w:w?8:3,kind:w,st:i,k:ens++});
+      L.push({t:'A',x:x-8,y:0,w:1,name});
+      if(w===0){for(let i=0;i<3;i++)spot(i,x+i*18);A.en(x+9,0,2);}
+      else if(w===1){for(let i=0;i<3;i++)spot(i,x+12+i*24);A.en(x+22,0,2);}
+      else if(w===2){for(let i=0;i<3;i++){const b=x+14+i*33;spot(i,b);for(let j=0;j<=i;j++)L.push({t:'e',x:b-(i===2?[14.5,9.5,5][j]:i===1?[12,6.5][j]:8),y:0,w:1,r:1,k:ens++,roll:.45,from:b});}}
+      else if(w===3){for(let i=0;i<3;i++)spot(i,x+18+i*24);}
+      else if(w===4){let b=x+13;for(let i=0;i<3;i++){for(let j=0;j<i;j++)A.bl(b-7-(i-j)*5,0,5,j+1);A.bl(b-7,0,14,i+1);spot(i,b,i+1);b+=26+i*6;}}
+      else{for(let i=0;i<3;i++){const b=x+10+i*22;spot(i,b);if(i)A.pad(b-3.6);if(i===2)A.en(b-12,0,2);}}
+    },
   };
   fn(A);
   if(autoEn){
@@ -333,11 +343,11 @@ function genLevel(w,ver,seed){
       x+=CHUNKS[c](A,x,m)+6.5+r()*3-(ver-2)*.6;
     }
     A.train(x+2,w===5?(ver===2?4.4:4.2):4);
-    if(BOSSES[w]&&ver===3)A.boss(x+24,BOSSES[w]);
+    if(ver===3)A.boss(x+24,BOSSES[w],w);
   });
 }
 const WORLDS_FLY=[0,1,1,0,1,1];
-const BOSSES=['Big Grumpy Gumdrop',0,0,0,0,0]; // one boss per world, on version 3 (first one built Dec 2026)
+const BOSSES=['Big Grumpy Gumdrop','Wobbly Willa Worm','Grand Duke Cocoa','Sir Slips-a-Lot','Captain Crumble','Stretchy Von Gum']; // one boss per world, on version 3
 const SEEDS=[[1,1],[1,1],[1,2],[1,1],[1,1],[2,2]];
 for(let ver=2;ver<=3;ver++)for(let w=0;w<WORLD_COUNT;w++){
   const B=LEVELS[w];LEVELS.push({name:B.name,diff:B.diff,theme:B.theme,song:B.song,world:w,ver,...genLevel(w,ver,SEEDS[w][ver-2])});
@@ -390,7 +400,7 @@ LEVELS.forEach((L,li)=>{
       fly:(x,w)=>put({t:'Y',x:x0+x,y:0,w}),pad:x=>put({t:'p',x:x0+x,y:0,w:1}),fudge:(x,w)=>put({t:'j',x:x0+x,y:0,w}),
       baddie:(x,y,r)=>put({t:'e',x:x0+x,y,w:r+1,r,k:nE++,up:1,sh:x0})};
     const len=PARTS[plan[k]](S,L.ver>1);
-    for(const o of O)if(o.x>=x0){o.x+=len;o.x2+=len;o.sh=(o.sh||0)+len;}
+    for(const o of O)if(o.x>=x0){o.x+=len;o.x2+=len;if(o.from)o.from+=len;o.sh=(o.sh||0)+len;}
     if(L.bossX>=x0)L.bossX+=len;L.len+=len;
     for(const o of N){o.x2=o.x+o.w;O.push(o);}
     for(const q of L.parts){q[1]+=len;q[2]+=len;}
@@ -408,9 +418,21 @@ const CHAIN=[50,100,200,400]; // squishes in a row without touching the ground
 const ENEMY_NAMES=['Sour Drops','Wiggle Worms','Cocoa Beans','Brain Freezes','Crumb Bugs','Gum Bubbles'];
 // where a bad guy is depends only on how far the cupcake has run, so every try plays the same
 function enPos(o,px,kind){
+  if(o.roll){const d=o.x-px;return [Math.min(o.from,o.x+o.roll*(d-1.5)),Math.abs(Math.sin(d*.8))*.25,-1];} // a cocoa puff rolled by the Duke
   const t=(px-(o.sh||0))/SPD,per=2*o.r,ph=((t*1.3)%per+per)%per,left=ph<o.r,off=left?o.r-ph:ph-o.r;
   let ey=o.y;if(kind===5)ey+=Math.abs(Math.sin(t*2.2))*.7;
   return [o.x+off,ey,left?-1:1];
+}
+// Where a boss is right now: [left edge, feet, top]. Like the bad guys, it depends only on how far she has run.
+// Each one ends up at his spot as she gets there, so nobody can be run past: jump on top, or get bumped.
+function bossPos(o,px){
+  const b=o.x+(o.off||0),d=b-px,sway=Math.sin((px-(o.sh||0))/SPD*2)*.4;let x=b+sway,tall=1.8;
+  if(o.kind===1){x=b+[.35,.5,.65][o.st]*Math.max(-3,Math.min(13,d-2));}            // charges at her
+  else if(o.kind===3){const run=Math.min(1,Math.max(0,(20-d)/14)),slip=[0,1.5,2.6][o.st]; // runs away, slips, slides back
+    x=b-14*(1-run)+slip*Math.sin(Math.PI*Math.min(1,Math.max(0,(9-d)/6)));}
+  else if(o.kind===4)x=b+sway*1.5;                                                   // waits on top of his cookie castle
+  else if(o.kind===5){const f=Math.min(1,Math.max(0,(9-d)/4));x=b;tall=1.8+(o.st?f*[0,1.5,1.9][o.st]:Math.sin(px*.9)*.15);} // stretches up tall
+  return [x,o.y,o.y+tall];
 }
 const THEMES=[
   {sky:['#ffb8d9','#ffe8c9'],hill:'#ffd0e6',hill2:'#fff0f6',ground:'#e9a768',ground2:'#c98448',frost:'#ff7eb6',frost2:'#ff5c9d',block:'#ff9cc8',block2:'#e86ea6',blockTop:'#fff4fa',deco:0},
@@ -506,11 +528,11 @@ function step(P,hold,LV,fat){
           else if(overlap(hx,hy,hw,hh,ex+.17-fat,ey,.66+2*fat,.66+fat))return 'dead';
         }else if(fat&&overlap(hx,hy,hw,hh,ex+.17-fat,ey,.66+2*fat,.66+fat))return 'dead';
         break;}
-      case 'B':{if(bit(P.sq,o.k))break;const bx=o.x+Math.sin((P.x-(o.sh||0))/SPD*2)*.4,top=1.8;
-        if(P.x+1>bx+.15&&P.x<bx+o.w-.15){
+      case 'B':{if(bit(P.sq,o.k))break;const[bx,by,top]=bossPos(o,P.x);
+        if(P.x+1>bx+.15&&P.x<bx+2.85){
           // landing on him, or bonking him from above, counts as a squish (very forgiving)
-          if(P.y>=top-.55){if(P.y<top+4){squish(P,o);P.vy=JV*1.1;P.ground=false;P.dju=0;P.stomp=1;}}
-          else if(overlap(hx,hy,hw,hh,bx+.25-fat,0,o.w-.5+2*fat,top-.1+fat))return 'dead';
+          if(P.y>=top-.55){if(P.y<top+6){squish(P,o);P.vy=JV*1.1;P.ground=false;P.dju=0;P.stomp=1;}}
+          else if(overlap(hx,hy,hw,hh,bx+.25-fat,by,2.5+2*fat,top-by-.1+fat))return 'dead';
         }break;}
       case 'd':if(!P.dj&&!NOWINGS){const dx=P.x+.5-o.x,dy=P.y+.5-o.y;if(dx*dx+dy*dy<1.2)P.dj=1;}break;
       case 'F':if(P.mode!=='fly'&&P.x+.5>=o.x){P.mode='fly';P.ceil=o.ceil;P.vy*=.4;}break;
@@ -648,20 +670,26 @@ function drawBoss(o){
   const Bs=LV.bosses,done=Bs.filter(b=>P&&bit(P.sq,b.k)).length,last=Bs[Bs.length-1];
   const friend=done===Bs.length;
   if(friend?o!==last:Bs.indexOf(o)!==done)return;     // only one boss on screen
-  let bx=o.x+(P&&!friend?Math.sin((P.x-(o.sh||0))/SPD*2)*.4:0),lift=0;
-  if(bossHop&&bossHop.to===o){const f=Math.min(1,bossHop.t/.7);bx=bossHop.from.x+(o.x-bossHop.from.x)*f;lift=Math.sin(f*Math.PI)*4;}
-  const hurt=done,s=U*3,cx=sx(bx+1.5),cy=sy(lift);
+  const pos=P&&!friend?bossPos(o,P.x):[o.x+(o.off||0),o.y,o.y+1.8];
+  let bx=pos[0],lift=pos[1];
+  if(bossHop&&bossHop.to===o){const f=Math.min(1,bossHop.t/.7);bx=bossHop.x+(bx-bossHop.x)*f;lift=bossHop.y+(lift-bossHop.y)*f+Math.sin(f*Math.PI)*4;}
+  const hurt=done,s=U*3,cx=sx(bx+1.5),cy=sy(lift),tall=(pos[2]-pos[1])/1.8,kind=o.kind||0,off=P?o.x+(o.off||0)-P.x:99;
   g.save();g.translate(cx,cy);
   if(friend){const hb=Math.abs(Math.sin(time*5))*U*.3;g.translate(0,-hb);}
-  else g.scale(1+Math.sin(time*6)*.03,.8-Math.sin(time*6)*.03);
-  drawEnemy(g,0,s,time,-1,friend);
+  else{
+    if(kind===3&&off<9&&off>3)g.rotate(Math.sin(time*22)*.14);           // slipping
+    if(kind===1)for(let i=0;i<3;i++){g.globalAlpha=.6;g.fillStyle='#fff';circ(g,U*(1.9+i*.5+(time*4%1)*.4),-U*(.2+i*.12),U*(.24-i*.05));g.globalAlpha=1;} // dust from charging
+    g.scale((1+Math.sin(time*6)*.03)/Math.pow(tall,.25),(.8-Math.sin(time*6)*.03)*tall);
+    if(kind===1)g.translate(-U*.5,0);
+  }
+  drawEnemy(g,kind,s,time*(kind===3||kind===1?1.8:1),kind===3&&off>7?1:-1,friend);
   // little crown, tipped over a bit more each squish
-  if(!friend){g.save();g.translate(0,-s*.78);g.rotate(-.15-hurt*.25);g.fillStyle='#ffc21a';g.beginPath();g.moveTo(-s*.12,0);g.lineTo(-s*.14,-s*.13);g.lineTo(-s*.06,-s*.06);g.lineTo(0,-s*.15);g.lineTo(s*.06,-s*.06);g.lineTo(s*.14,-s*.13);g.lineTo(s*.12,0);g.closePath();g.fill();g.fillStyle='#e8213b';circ(g,0,-s*.04,s*.022);g.restore();}
+  if(!friend){g.save();g.translate(kind===1?-s*.02:0,-s*[.78,.46,.68,.72,.72,.76][kind]);g.rotate(-.15-hurt*.25);g.fillStyle='#ffc21a';g.beginPath();g.moveTo(-s*.12,0);g.lineTo(-s*.14,-s*.13);g.lineTo(-s*.06,-s*.06);g.lineTo(0,-s*.15);g.lineTo(s*.06,-s*.06);g.lineTo(s*.14,-s*.13);g.lineTo(s*.12,0);g.closePath();g.fill();g.fillStyle='#e8213b';circ(g,0,-s*.04,s*.022);g.restore();}
   g.restore();
   if(friend){for(let i=0;i<3;i++){const a=(time*.8+i/3)%1;g.globalAlpha=1-a;g.fillStyle='#ff5fa2';heart(g,cx+(i-1)*U*.8,cy-U*(2.6+a*1.5),U*.25);}g.globalAlpha=1;
     g.font=`700 ${U*.5}px Fredoka,system-ui`;g.textAlign='center';g.fillStyle='#fff';g.strokeStyle='rgba(74,20,48,.5)';g.lineWidth=U*.1;g.strokeText('Friends!',cx,cy-U*4.6);g.fillText('Friends!',cx,cy-U*4.6);}
   // hearts above him: how many squishes are left
-  else{for(let i=0;i<3;i++){g.globalAlpha=i<3-hurt?1:.25;g.fillStyle='#e8213b';heart(g,cx+(i-1)*U*.55,cy-U*3.1,U*.2);}g.globalAlpha=1;}
+  else{for(let i=0;i<3;i++){g.globalAlpha=i<3-hurt?1:.25;g.fillStyle='#e8213b';heart(g,cx+(i-1)*U*.55,cy-U*(1.3+1.8*tall),U*.2);}g.globalAlpha=1;}
 }
 function heart(c,x,y,r){c.beginPath();c.moveTo(x,y+r*.9);c.bezierCurveTo(x-r*1.6,y-r*.2,x-r*.6,y-r*1.3,x,y-r*.4);c.bezierCurveTo(x+r*.6,y-r*1.3,x+r*1.6,y-r*.2,x,y+r*.9);c.fill();}
 function drawEnemy(c,kind,s,t,dir,happy){
@@ -734,7 +762,8 @@ function drawObj(o,T){
     case 'o':{const cx=x+U*.5,cy=sy(o.y+.5),used=P&&bit(P.used,o.k),pu=1+Math.sin(time*8)*.08;
       g.strokeStyle=used?'rgba(255,255,255,.5)':'rgba(255,140,200,.7)';g.lineWidth=U*.07;g.beginPath();g.arc(cx,cy,U*.48*pu,0,TAU);g.stroke();
       g.fillStyle=used?'#ffd6ea':'#ff4f9a';circ(g,cx,cy,U*.32);g.fillStyle='rgba(255,255,255,.65)';circ(g,cx-U*.1,cy-U*.1,U*.09);break;}
-    case 'e':{if(P&&bit(P.sq,o.k))break;const[ex,ey,dir]=enPos(o,P?P.x:camX+W*.3/U,LV.theme);g.save();g.translate(sx(ex+.5),sy(ey));drawEnemy(g,LV.theme,U,time,dir);g.restore();break;}
+    case 'e':{if(P&&bit(P.sq,o.k))break;const[ex,ey,dir]=enPos(o,P?P.x:camX+W*.3/U,LV.theme);if(o.roll){if(ex>=o.from)break;const cx=sx(ex+.5),cy=sy(ey+.4);g.save();g.translate(cx,cy);g.rotate(ex*2.2);g.fillStyle='#4a240e';circ(g,0,0,U*.42);g.fillStyle='#8a5230';circ(g,0,0,U*.36);g.fillStyle='#fff1cc';for(let i=0;i<5;i++)circ(g,Math.cos(i*1.26)*U*.2,Math.sin(i*1.26)*U*.2,U*.05);g.restore();break;}
+      g.save();g.translate(sx(ex+.5),sy(ey));drawEnemy(g,LV.theme,U,time,dir);g.restore();break;}
     case 'B':drawBoss(o);break;
     case 'A':{const ax=sx(o.x);if(ax>-U*8&&ax<W){g.font=`700 ${U*.6}px Fredoka,system-ui`;g.textAlign='left';g.textBaseline='middle';g.lineWidth=U*.12;g.strokeStyle='rgba(74,20,48,.5)';g.fillStyle='#fff';const tx='Uh oh! '+LV.bossName+'!';g.strokeText(tx,ax,sy(4.6));g.fillText(tx,ax,sy(4.6));}break;}
     case 'd':{if(P&&P.dj)break;const cx=x,cy=sy(o.y)+Math.sin(time*4)*U*.1;g.fillStyle='rgba(159,220,255,.35)';circ(g,cx,cy,U*.55);g.save();g.translate(cx,cy);drawWings(g,U*.9,time);g.fillStyle='#ffd84a';star(g,0,0,U*.22,'#ffd84a');g.restore();break;}
@@ -956,7 +985,7 @@ function die(){
 }
 // A checkpoint only goes where nothing tricky is right ahead, so she never comes back just before a spike.
 function safeAhead(){
-  for(let i=P.i0;i<LV.objs.length;i++){const o=LV.objs[i];if(o.x>P.x+3.5)break;if(o.x2<P.x+.5)continue;
+  for(let i=P.i0;i<LV.objs.length;i++){const o=LV.objs[i];if(o.x>P.x+(o.kind||o.roll?9:3.5)){if(o.x>P.x+9)break;continue;}if(o.x2<P.x+.5)continue;
     if(o.t==='b'){if(P.mode==='fly'||(o.y+o.h>P.y+.05&&o.y<P.y+1.5))return false;}
     else if('smhopeBj'.includes(o.t))return false;}
   return true;
@@ -1197,7 +1226,7 @@ function frame(now){
         for(let i=0;i<(q.big?24:12);i++)parts.push({x:q.x+.5,y:q.y+1.2,vx:(Math.random()-.5)*5,vy:4+Math.random()*5,life:.9,max:.9,r:.1,sq:i%2,a:i,c:['#ff5fa2','#ffd84a','#5fd3ff','#3cc46a','#9b5cff'][i%5],grav:1});}
       if(P.gold!==goldBefore){sfx('win');popPoints(PTS.gold,'#ffd23a');for(let i=0;i<26;i++){const a=i/26*TAU;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*6,vy:Math.sin(a)*6,life:.8,max:.8,r:.09,c:i%2?'#ffd23a':'#fff6c9'});}}
       if(P.mode!==mode)sfx('portal');
-      if(P.sq!==sqBefore&&LV.bosses.length){const Bs=LV.bosses,d=Bs.filter(b=>bit(P.sq,b.k)).length,j=Bs.findIndex(b=>bit(P.sq,b.k)&&!bit(sqBefore,b.k));if(j>=0){sfx('boss');flash=.35;if(d<Bs.length)bossHop={from:Bs[j],to:Bs[d],t:0};}}
+      if(P.sq!==sqBefore&&LV.bosses.length){const Bs=LV.bosses,d=Bs.filter(b=>bit(P.sq,b.k)).length,j=Bs.findIndex(b=>bit(P.sq,b.k)&&!bit(sqBefore,b.k));if(j>=0){sfx('boss');flash=.35;if(d<Bs.length){const q=bossPos(Bs[j],P.x);bossHop={x:q[0],y:q[1],to:Bs[d],t:0};}}}
       if(LV.bossX&&!bossCp&&P.x>=LV.bossX&&P.ground){bossCp=Object.assign({},P);}
       if(P.sq!==sqBefore){sfx('squish');popPoints(P.sp-spBefore,'#ffe066',P.chain>1?' x'+P.chain+'!':'');if(P.chain>1)tone(72+P.chain*4,AU.ctx?AU.ctx.currentTime+.08:0,.18,'square',.07);for(let i=0;i<14;i++){const a=Math.random()*Math.PI;parts.push({x:P.x+.5,y:P.y,vx:Math.cos(a)*4,vy:Math.sin(a)*3,life:.5,max:.5,r:.07,sq:true,a:i,c:['#fff','#ffd84a','#ff5fa2'][i%3],grav:.6});}}
       if(P.djFx){P.djFx=0;sfx('dj');for(let i=0;i<10;i++){const a=Math.PI*(.2+.6*Math.random())+Math.PI;parts.push({x:P.x+.5,y:P.y+.1,vx:Math.cos(a)*3,vy:Math.sin(a)*3,life:.4,max:.4,r:.07,c:['#fff','#9fdcff','#ffd84a'][i%3]});}}
@@ -1225,7 +1254,7 @@ window.addEventListener('resize',resize);
 renderMenu();resize();requestAnimationFrame(frame);syncBoard();
 
 // for testing
-window.CD={starY,bit,PARTS,GOLD,livePoints,get shown(){return Math.round(ptsShow);},polePts,get lastRun(){return lastRun;},runScore,genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
+window.CD={bossPos,get cps(){return cps;},starY,bit,PARTS,GOLD,livePoints,get shown(){return Math.round(ptsShow);},polePts,get lastRun(){return lastRun;},runScore,genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
 </script>
 </body>
 </html>
