@@ -61,6 +61,17 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
 #turn{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(255,255,255,.85);border-radius:14px;padding:6px 12px;font-size:15px;color:#8a4a68;pointer-events:none;white-space:nowrap}
 #hero{width:120px;height:120px;display:block;margin:4px auto 0}
 .big{font-size:22px;font-weight:700;margin:4px 0 10px}
+.brow{display:flex;align-items:center;gap:10px;background:#ffe1ee;border-radius:16px;padding:8px 12px;margin:6px 0;font-weight:700;font-size:18px;text-align:left}
+.brow .rk{width:34px;text-align:center;font-size:22px}
+.brow .who{flex:1;line-height:1.15}
+.brow .who small{display:block;font-size:13px;color:#8a4a68}
+.brow.me{background:#fff;box-shadow:inset 0 0 0 3px #e8336f}
+#champs .brow{font-size:15px;padding:6px 12px;background:#eafff4}
+.names{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:10px 0}
+.names button{font:700 15px Fredoka,system-ui;border:0;border-radius:14px;background:#ffe1ee;color:var(--ink);min-height:52px;padding:6px;cursor:pointer}
+.names button.taken{background:#eafff4}
+.names small{display:block;font-size:12px;color:#8a4a68}
+#codeIn{font:700 24px Fredoka,system-ui;width:min(100%,300px);text-align:center;padding:10px;border:4px solid #ffb3d4;border-radius:18px;color:var(--ink);background:#fff;margin:6px auto 10px;display:block;-webkit-user-select:text;user-select:text;touch-action:auto}
 @media (max-height:520px){h1{font-size:30px}#hero{display:none}.lv{min-height:86px;padding:5px 4px}.lv .nm{font-size:15px}.levels{gap:7px;margin:8px 0}.card{padding:10px 12px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -77,6 +88,7 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
     <canvas id="hero" width="240" height="240"></canvas>
     <div class="levels" id="levels"></div>
     <div class="row">
+      <button class="go hidden" id="boardBtn">Leaderboard</button>
       <button class="go soft" id="looksBtn">Cupcakes</button>
       <button class="go soft" id="practiceBtn">Checkpoints: on</button>
       <button class="go soft" id="soundBtn">Music: on</button>
@@ -91,6 +103,29 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
     <p>Finish levels with peppermints to unlock more!</p>
     <div class="looks" id="looks"></div>
     <button class="go" id="looksDone">Done</button>
+  </div>
+</div>
+
+<div id="boardScr" class="overlay hidden">
+  <div class="card">
+    <h2>Leaderboard</h2>
+    <div id="joinCode">
+      <p>Type your secret code to play with your friends!</p>
+      <input id="codeIn" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="30" aria-label="Secret code">
+      <button class="go green" id="codeGo">Let me in</button>
+    </div>
+    <div id="joinName" class="hidden">
+      <p>Pick your candy name! That's how your friends will see you.</p>
+      <div class="names" id="names"></div>
+    </div>
+    <div id="boardList" class="hidden">
+      <div id="ranks"></div>
+      <p class="tip">Finish a level to score! Get peppermints, squish bad guys and use fewer tries for more points.</p>
+      <div id="champs"></div>
+    </div>
+    <p id="boardMsg"></p>
+    <button class="go" id="boardDone">Done</button>
+    <button class="go soft hidden" id="renameBtn">Change name</button>
   </div>
 </div>
 
@@ -114,6 +149,7 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
     <canvas id="winHero" width="200" height="200" style="width:100px;height:100px;display:block;margin:0 auto"></canvas>
     <div class="big" id="winCh"></div>
     <p id="winMsg"></p>
+    <p id="winScore" class="hidden"></p>
     <div class="row">
       <button class="go green" id="nextBtn">Next level</button>
       <button class="go soft" id="againBtn">Play again</button>
@@ -749,12 +785,14 @@ function win(){
     for(let k=0;k<LV.cherries;k++){if(bit(P.got,k)){got++;if(!SV.got[LVi][k])fresh++;SV.got[LVi][k]=true;}}
     save();
   }
+  boardWin(LVi,got,LV.objs.filter(o=>(o.t==='e'||o.t==='B')&&bit(P.sq,o.k)).length,attempt);
   setTimeout(()=>{
     $('winTitle').textContent=LV.name+' '+LV.ver+': '+['You did it!','Sweet!','Amazing!'][LVi%3];
     $('winCh').innerHTML='Peppermints: '+MINT.repeat(got)+NOMINT.repeat(LV.cherries-got);
     const unlocked=LOOKS.filter(l=>l.need>0&&l.need<=totalCherries()&&l.need>totalCherries()-fresh);
     $('winMsg').textContent=LV.bosses.length&&LV.bosses.every(b=>bit(P.sq,b.k))?LV.bossName+' is your friend now! 💚'+(unlocked.length?' And a new cupcake!':''):unlocked.length?'New cupcake unlocked: '+unlocked.map(l=>l.name).join(' and ')+'!':(attempt===1?'First try! Wow!':'It took '+attempt+' tries. Great job!');
     $('nextBtn').classList.toggle('hidden',nextIdx(LVi)<0);
+    showWinScore();
     drawHeroes();show('winScr');
   },1300);
 }
@@ -799,6 +837,101 @@ function renderLooks(){
     box.appendChild(b);
   }
 }
+
+// ---------- leaderboard ----------
+// Scores live in Jeff's private Google Sheet; a small script inside it (leaderboard/Code.gs) is the only way in.
+// It needs the secret code, which is typed once on each iPad and is never written in this file.
+// Without a code, or offline, the game plays exactly the same and scores wait until next time.
+const BOARD_URL='https://script.google.com/macros/s/AKfycbyY262lRIANbc6fTOle9uAUQaqxoS85m4rWsBNntsNrTgGK4j1KOFJ3k6hflU6SvU7i/exec';
+const BOARD_KEY='cd_board';
+const NAMES=['Kim Cupcake','Granny Gumdrop','Raina Reese','Selena Sourpatch','Catherine Cottoncandy','Gerry Gingerbread','May Marshmallow','Gummy Bella','Donut Dot','Lolli Lou','Minty Pep','Munchy Mouse'];
+let BD={code:'',name:'',wait:{},scores:[]},boardBusy=false,lastRun=null;
+try{const s=JSON.parse(localStorage.getItem(BOARD_KEY)||'null');if(s)BD=Object.assign(BD,s);}catch(e){}
+function saveBoard(){try{localStorage.setItem(BOARD_KEY,JSON.stringify(BD));}catch(e){}}
+function boardUrl(){return window.CD_BOARD_URL||BOARD_URL;}
+// Same formula as in leaderboard/Code.gs. Change both together.
+function runScore(r){return 1000+200*r.m+50*r.q+Math.max(0,500-25*(r.t-1));}
+async function askBoard(body){
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),15000);
+  try{const r=await fetch(boardUrl(),{method:'POST',body:JSON.stringify(body),signal:ac.signal});return await r.json();}
+  catch(e){return {ok:false,why:'offline'};}
+  finally{clearTimeout(tm);}
+}
+function boardWin(l,m,q,t){
+  if(!boardUrl())return;
+  lastRun={l,m,q,t:Math.min(999,t)};
+  if(!BD.name)return;
+  const w=BD.wait[l];if(!w||runScore(w)<runScore(lastRun))BD.wait[l]=lastRun;
+  saveBoard();syncBoard();
+}
+// Send finished runs that are waiting, and get everyone's newest scores.
+async function syncBoard(){
+  if(!boardUrl()||!BD.code||!BD.name||boardBusy)return null;
+  boardBusy=true;
+  const name=BD.name,sent=Object.values(BD.wait),res=await askBoard({code:BD.code,name,runs:sent});
+  boardBusy=false;
+  if(res.ok&&BD.name===name){
+    BD.scores=res.scores;for(const r of sent)if(BD.wait[r.l]===r)delete BD.wait[r.l];
+    saveBoard();
+  }
+  if(res.why==='code'){BD.code='';saveBoard();}
+  showWinScore();if(!$('boardScr').classList.contains('hidden'))renderBoard(res);
+  if(res.ok&&Object.keys(BD.wait).length)syncBoard();
+  return res;
+}
+// everyone's scores plus my own runs that haven't been sent yet
+function allScores(){
+  const a=BD.scores.map(r=>r.slice());
+  for(const r of Object.values(BD.wait)){const s=runScore(r),x=a.find(v=>v[0]===BD.name&&v[1]===r.l);if(!x)a.push([BD.name,r.l,s]);else if(x[2]<s)x[2]=s;}
+  return a;
+}
+function champ(l){let top=0,who=[];for(const[n,k,s]of allScores())if(k===l){if(s>top){top=s;who=[n];}else if(s===top)who.push(n);}return {top,who};}
+const pts=n=>n.toLocaleString('en-US');
+function showWinScore(){
+  const el=$('winScore');el.classList.toggle('hidden',!lastRun||!BD.name);
+  if(!lastRun||!BD.name)return;
+  const s=runScore(lastRun),c=champ(lastRun.l);
+  el.textContent='Score: '+pts(s)+'. '+(!c.top||c.who.includes(BD.name)?(c.who.length>1?'You are tied for the top score here!':'You have the top score here!'):'Top score here: '+c.who.join(' and ')+', '+pts(c.top));
+}
+function renderBoard(res){
+  const inCode=!BD.code,inName=!inCode&&!BD.name;
+  $('joinCode').classList.toggle('hidden',!inCode);$('joinName').classList.toggle('hidden',!inName);
+  $('boardList').classList.toggle('hidden',inCode||inName);$('renameBtn').classList.toggle('hidden',inCode||inName);
+  const why=res&&!res.ok?res.why:'';
+  $('boardMsg').textContent=why==='code'?"That code didn't work. Try again!":why?"Can't reach the leaderboard right now. Your scores are safe and will go up later.":boardBusy?'Getting the newest scores...':'';
+  const row=(rk,who,sub,val,me)=>{const d=document.createElement('div');d.className='brow'+(me?' me':'');
+    const a=document.createElement('span');a.className='rk';a.textContent=rk;const b=document.createElement('span');b.className='who';b.textContent=who;
+    const s=document.createElement('small');s.textContent=sub;b.appendChild(s);const c=document.createElement('span');c.textContent=pts(val);d.append(a,b,c);return d;};
+  if(inName){
+    const box=$('names');box.innerHTML='';
+    for(const n of NAMES){const taken=BD.scores.some(r=>r[0]===n),b=document.createElement('button');b.textContent=n;b.className=taken?'taken':'';
+      if(taken){const s=document.createElement('small');s.textContent='Playing already. Is this you?';b.appendChild(s);}
+      b.onclick=()=>{BD.name=n;BD.wait={};if(lastRun)BD.wait[lastRun.l]=lastRun;saveBoard();syncBoard();renderBoard();};box.appendChild(b);}
+  }
+  if(!inCode&&!inName){
+    const tot={};for(const[n,,s]of allScores()){const t=tot[n]=tot[n]||{s:0,c:0};t.s+=s;t.c++;}
+    if(!tot[BD.name])tot[BD.name]={s:0,c:0};
+    const list=Object.entries(tot).sort((a,b)=>b[1].s-a[1].s),R=$('ranks'),C=$('champs');R.innerHTML='';C.innerHTML='';
+    for(const[n,t]of list){const k=list.filter(x=>x[1].s>t.s).length;R.appendChild(row(t.s?['👑','2','3'][k]||k+1:'-',n+(n===BD.name?' (you)':''),t.c+(t.c===1?' level':' levels')+' finished',t.s,n===BD.name));}
+    let first=true;
+    LEVELS.forEach((L,l)=>{const c=champ(l);if(!c.top)return;if(first){const h=document.createElement('p');h.className='big';h.textContent='Level champs';C.appendChild(h);first=false;}
+      C.appendChild(row('⭐',L.name+' '+L.ver,c.who.join(' and '),c.top,false));});
+  }
+}
+$('boardBtn').classList.toggle('hidden',!boardUrl());
+$('boardBtn').onclick=()=>{hide('menu');show('boardScr');syncBoard();renderBoard();};
+$('boardDone').onclick=()=>{hide('boardScr');$('codeIn').blur();renderMenu();show('menu');};
+$('renameBtn').onclick=()=>{BD.name='';BD.wait={};lastRun=null;saveBoard();renderBoard();};
+$('codeGo').onclick=async()=>{
+  const code=$('codeIn').value.trim();if(!code||boardBusy)return;
+  $('codeIn').blur();boardBusy=true;$('boardMsg').textContent='Checking...';
+  const res=await askBoard({code});boardBusy=false;
+  if(res.ok){BD.code=code;BD.scores=res.scores;saveBoard();}
+  renderBoard(res);
+};
+$('codeIn').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$('codeGo').click();});
+$('codeIn').addEventListener('keyup',e=>e.stopPropagation());
+window.addEventListener('online',()=>syncBoard());
 
 // ---------- input ----------
 function isUI(e){return e.target!==cv;}
@@ -867,7 +1000,7 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 window.addEventListener('resize',resize);
-resize();renderMenu();requestAnimationFrame(frame);
+resize();renderMenu();requestAnimationFrame(frame);syncBoard();
 
 // for testing
 window.CD={genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
