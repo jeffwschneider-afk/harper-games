@@ -110,7 +110,7 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
       <button class="go soft sm" id="practiceBtn">Checkpoints: on</button>
       <button class="go soft sm" id="soundBtn">Music: on</button>
     </div>
-    <p class="tip">Tap to jump. Hold to keep jumping! Grab wings to double jump. Swipe right to zoom! Squish bad guys in a row, bump surprise boxes from below, and hop up the wafers to find treats in the sky!</p>
+    <p class="tip">Tap to jump. Hold to keep jumping! Grab wings to double jump. Swipe right to zoom! Squish bad guys in a row, bump surprise boxes from below, hop up the wafers, and land on a purple straw to find a secret treat room!</p>
   </div>
 </div>
 <div id="safe"></div>
@@ -408,6 +408,45 @@ LEVELS.forEach((L,li)=>{
   }
   O.sort((a,b)=>a.x-b.x);L.enemies=nE;L.stars=nS;L.boxes=nB;
 });
+// ---------- warp straws, treat rooms, secret blocks and power-ups ----------
+// A warp straw (T) stands on open ground: land on top and she drops into a treat room floating ROOM units above
+// the level, then pops out of another straw further along. Running past the straw is always fine. The room uses
+// the same x as the level below it, so the progress bar, camera and bad guys all keep working.
+const ROOM=40;
+LEVELS.forEach((L,li)=>{
+  const O=L.objs,N=[],iv=[];let fx=null;
+  for(const o of O){if(o.t==='F')fx=o.x;else if(o.t==='R')iv.push([fx-3,o.x+3]);else if(o.t==='A')iv.push([o.x-6,L.len]);else iv.push([o.x-('cGdn'.includes(o.t)?1:0),o.x2+('cGdn'.includes(o.t)?1:0)]);}
+  iv.sort((a,b)=>a[0]-b[0]);const open=[];let end=14;
+  for(const[a,b]of iv){if(a-end>=6)open.push([end,a]);end=Math.max(end,b);}
+  // straw in one open stretch, exit in a later one, with no flying, boss, peppermint or golden peppermint skipped if possible
+  let best=null;
+  for(const a of open)for(const b of open){
+    const x=(a[0]+a[1])/2,out=b[0]+1.5;
+    if(out-x<22||out-x>50||b[1]-b[0]<10.5)continue;
+    if(O.some(o=>'FRA'.includes(o.t)&&o.x>x-4&&o.x<out+7))continue;
+    const skip=O.filter(o=>'cG'.includes(o.t)&&o.x>x-1&&o.x<out).length;
+    const sc=skip*60+Math.abs(x/L.len-[.3,.45,.55][(li*7)%3])*100+Math.abs(out-x-32);
+    if(!best||sc<best.sc)best={sc,x,out,skip,a};
+  }
+  L.straw=best;
+  if(best){
+    const x=best.x-1,D=best.out-x,y0=ROOM;let k=100;
+    N.push({t:'T',x,y:1.5,w:2,out:best.out},{t:'X',x:best.out,y:0,w:2});
+    const st=(sx,sy)=>N.push({t:'n',x:x+sx,y:y0+sy,w:.1,k:k++}),bx=(sx,big)=>N.push({t:'q',x:x+sx,y:y0+2.6,w:1,big:big?1:0,k:L.boxes++});
+    const kind=li%3,mid=Math.round(D/2);
+    for(let q=5,i=0;q<D-3&&i<24;q+=1.4,i++)st(q,kind===0?.6+1.5*Math.abs(Math.sin(i*.55)):kind===1?[.6,.6,.6,2.2,2.2][i%5]:.6+(i%2)*1.1);
+    bx(mid-5);bx(mid,true);bx(mid+5);
+  }
+  // secret blocks: invisible until her head finds them, only over open ground so the surprise never hurts
+  const secret=open.filter(v=>v[1]-v[0]>=10&&(!best||(v!==best.a&&Math.abs(v[0]+1.5-best.out)>1))&&v[1]<L.len-20).filter((v,i,A)=>A.length<3||i===0||i===A.length-1);
+  for(const v of secret.slice(0,2))N.push({t:'q',x:v[0]+4,y:2.6,w:1,big:0,hid:1,k:L.boxes++});
+  // the first low surprise box of each level makes her giant, the last one holds a sugar star
+  const low=O.filter(o=>o.t==='q'&&!o.big&&o.y<3).sort((a,b)=>a.x-b.x),any=low.length?low:O.filter(o=>o.t==='q'&&!o.big).sort((a,b)=>a.x-b.x);
+  if(any.length>1){any[0].pw='big';any[any.length-1].pw='star';}else if(any.length)any[0].pw=li%2?'big':'star';
+  for(const o of N){o.x2=o.x+o.w;O.push(o);}
+  O.sort((a,b)=>a.x-b.x);
+});
+const STARTIME=6,SAFETIME=1.6; // seconds of sugar star, and of blinking after a giant cupcake shrinks
 const STAR=20,BOX=100,BIGBOX=300; // points
 // how high a gummy star is right now: the ones Catherine tosses fall as the cupcake gets closer
 function starY(o,px){return o.fall?Math.max(o.y,o.y+(o.x-px-3.2)*1.5):o.y;}
@@ -443,6 +482,7 @@ const THEMES=[
   {sky:['#ff9ad5','#9fdcff'],hill:'#ffc3e8',hill2:'#d6f0ff',ground:'#ff8cc6',ground2:'#e85fa6',frost:'#9fe3ff',frost2:'#5fc7f2',block:'#ff7ebf',block2:'#d94f97',blockTop:'#ffe9f6',deco:0},
 ];
 
+const ROOMTHEME={sky:['#3a1c6b','#c25fb0'],hill:'#7a3fa0',hill2:'#5b2f8c',ground:'#ffb347',ground2:'#e08a1a',frost:'#fff0b8',frost2:'#ffd84a',deco:2};
 // ---------- cupcake looks ----------
 const LOOKS=[
   {id:'kim',name:'Kim Cupcake',need:0,wrap:'#a3122b',wrap2:'#cf2c47',fro:'#3cc46a',fro2:'#1f8a45',leg:'#5a1f2e',spr:['#fff','#e8213b'],top:'bow'},
@@ -463,12 +503,24 @@ function totalCherries(){let n=0;for(const a of SV.got)for(const v of a)if(v)n++
 
 // ---------- game state ----------
 let bossCp=null,readyT=0,S='menu',LVi=0,LV=LEVELS[0],P=null,hold=false,acc=0,attempt=1,cps=[],cpTimer=0,deadT=0,camX=0,camY=0,menuT=0,parts=[],flash=0,practice=SV.cpOn!==false,newGot=0,time=0;
-function newP(){return {x:0,y:0,vy:0,mode:'run',ceil:7,ground:true,used:0,got:0,i0:0,padT:0,rot:0,dj:0,dju:0,ph:false,djFx:0,sq:0,stomp:0,boost:0,boostCd:0,chain:0,sp:0,gold:0,pole:0,st:0,bx:0,ex:0};}
+function newP(){return {x:0,y:0,vy:0,mode:'run',ceil:7,ground:true,used:0,got:0,i0:0,padT:0,rot:0,dj:0,dju:0,ph:false,djFx:0,sq:0,stomp:0,boost:0,boostCd:0,chain:0,sp:0,gold:0,pole:0,st:0,bx:0,ex:0,room:0,out:0,sr:0,inv:0,big:0,safe:0,ev:''};}
+let NOPOWER=false;
 let NOWINGS=false; // the level checker turns wings off to prove every level works without them
 function bit(m,k){return Math.floor(m/Math.pow(2,k))%2===1;}
 function overlap(ax,ay,aw,ah,bx,by,bw,bh){return ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by;}
 
 function squish(P,o){P.sq+=Math.pow(2,o.k);P.sp+=CHAIN[Math.min(P.chain,3)];P.chain++;}
+
+// Bumped into something: true means start again. A sugar star or the blinking time lets her run right through,
+// and a giant cupcake shrinks instead. It never runs out in the middle of an obstacle.
+function hurt(P,o){
+  if(!(P.inv>0||P.safe>0||P.big))return true;
+  if(P.inv>0)P.inv=Math.max(P.inv,.2);else if(P.safe>0)P.safe=Math.max(P.safe,.2);else{P.big=0;P.safe=SAFETIME;P.ev='shrink';}
+  if(o.t==='b'&&P.mode==='run'){P.y=o.y+o.h;P.vy=0;P.ground=true;}
+  if(o.t==='B'||(o.t==='e'&&P.inv>0)){squish(P,o);if(o.t==='B'){P.vy=JV*1.1;P.ground=false;P.dju=0;}}
+  return false;
+}
+function starGot(P,o){return o.k>=100?bit(P.sr,o.k-100):bit(P.st,o.k);}
 
 // One physics step. Returns 'dead', 'win' or ''. fat grows hazards (used by the level checker).
 function step(P,hold,LV,fat){
@@ -482,10 +534,13 @@ function step(P,hold,LV,fat){
     P.vy+=(hold?FLYUP:-FLYG)*DT;if(P.vy>FLYMAX)P.vy=FLYMAX;if(P.vy<-FLYMAX)P.vy=-FLYMAX;
   }
   if(P.padT>0)P.padT-=DT;
+  if(P.inv>0)P.inv-=DT;if(P.safe>0)P.safe-=DT;
   if(P.boost>0)P.boost-=DT;if(P.boostCd>0)P.boostCd-=DT;
   P.x+=SPD*(P.boost>0?1.6:1)*DT;P.y+=P.vy*DT;
   P.ground=false;
-  if(P.y<=0){P.y=0;if(P.vy<0)P.vy=0;P.ground=true;}
+  if(P.room&&P.x>=P.out){P.y=Math.max(1.5,P.y-P.room);P.room=0;P.vy=JV*.8;P.ev='pop';} // out of the other straw
+  const floor=P.room;
+  if(P.y<=floor){P.y=floor;if(P.vy<0)P.vy=0;P.ground=true;}
   if(P.mode==='fly'&&P.y+1>P.ceil){P.y=P.ceil-1;if(P.vy>0)P.vy=0;}
   const O=LV.objs;
   while(P.i0<O.length&&O[P.i0].x2<P.x-2)P.i0++;
@@ -501,9 +556,10 @@ function step(P,hold,LV,fat){
   for(let i=P.i0;i<O.length;i++){
     const o=O[i];if(o.x>P.x+1.5)break;
     if(o.t==='w'){if(P.vy<=0&&P.y<=o.y&&P.y-P.vy*DT>=o.y-1e-6&&P.x+.85>o.x&&P.x+.15<o.x+o.w){P.y=o.y;P.vy=0;P.ground=true;}}
+    else if(o.t==='T'){if(!P.room&&P.mode==='run'&&P.vy<=0&&P.y<=o.y&&P.y-P.vy*DT>=o.y-1e-6&&P.x+.7>o.x&&P.x+.3<o.x+o.w){P.room=ROOM;P.out=o.out;P.y=ROOM+4;P.vy=0;P.ground=false;P.ev='warp';}}
     else if(o.t==='q'&&P.x+.95>o.x&&P.x+.05<o.x+1){
-      if(P.vy>0&&P.y+1>=o.y&&P.y+1-P.vy*DT<=o.y+.05){P.y=o.y-1;P.vy=-1.5;if(!bit(P.bx,o.k)){P.bx+=Math.pow(2,o.k);P.ex+=o.big?BIGBOX:BOX;}}
-      else if(P.vy<=0&&P.y<=o.y+1&&P.y-P.vy*DT>=o.y+1-1e-6){P.y=o.y+1;P.vy=0;P.ground=true;}
+      if(P.vy>0&&P.y+1>=o.y&&P.y+1-P.vy*DT<=o.y+.05){P.y=o.y-1;P.vy=-1.5;if(!bit(P.bx,o.k)){P.bx+=Math.pow(2,o.k);P.ex+=o.big?BIGBOX:BOX;if(o.pw&&!NOPOWER){if(o.pw==='star')P.inv=STARTIME;else P.big=1;P.ev=o.pw;}}}
+      else if((!o.hid||bit(P.bx,o.k))&&P.vy<=0&&P.y<=o.y+1&&P.y-P.vy*DT>=o.y+1-1e-6){P.y=o.y+1;P.vy=0;P.ground=true;}
     }
   }
   const hx=P.x+.14,hy=P.y+.1,hw=.72,hh=.78;
@@ -511,28 +567,28 @@ function step(P,hold,LV,fat){
     const o=O[i];if(o.x>P.x+1.5)break;
     switch(o.t){
       case 'b':{const top=o.y+o.h;if(P.y>=top-1e-6||P.y+1<=o.y+1e-6)break;
-        if(overlap(hx,hy,hw,hh,o.x-fat,o.y-fat,o.w+2*fat,o.h+fat))return 'dead';break;}
-      case 's':if(overlap(hx,hy,hw,hh,o.x+.34-fat,o.y,.32+2*fat,.48+fat))return 'dead';break;
-      case 'm':if(overlap(hx,hy,hw,hh,o.x+.34-fat,o.y,.32+2*fat,.25+fat))return 'dead';break;
-      case 'h':if(overlap(hx,hy,hw,hh,o.x+.34-fat,o.y+.52-fat,.32+2*fat,.48+fat))return 'dead';break;
+        if(overlap(hx,hy,hw,hh,o.x-fat,o.y-fat,o.w+2*fat,o.h+fat)&&hurt(P,o))return 'dead';break;}
+      case 's':if(overlap(hx,hy,hw,hh,o.x+.34-fat,o.y,.32+2*fat,.48+fat)&&hurt(P,o))return 'dead';break;
+      case 'm':if(overlap(hx,hy,hw,hh,o.x+.34-fat,o.y,.32+2*fat,.25+fat)&&hurt(P,o))return 'dead';break;
+      case 'h':if(overlap(hx,hy,hw,hh,o.x+.34-fat,o.y+.52-fat,.32+2*fat,.48+fat)&&hurt(P,o))return 'dead';break;
       case 'p':if(P.padT<=0&&overlap(P.x,P.y,1,1,o.x+.1,o.y,.8,.3)){P.vy=P.mode==='fly'?FLYMAX:PADV;P.ground=false;P.padT=.2;}break;
       case 'o':if(hold&&!bit(P.used,o.k)){const dx=P.x+.5-(o.x+.5),dy=P.y+.5-(o.y+.5);if(dx*dx+dy*dy<1.1){P.used+=Math.pow(2,o.k);P.vy=P.mode==='fly'?FLYMAX:ORBV;P.ground=false;}}break;
       case 'c':if(!bit(P.got,o.k)){const dx=P.x+.5-(o.x),dy=P.y+.5-(o.y);if(dx*dx+dy*dy<.9)P.got+=Math.pow(2,o.k);}break;
-      case 'n':if(!bit(P.st,o.k)){const dx=P.x+.5-o.x,dy=P.y+.5-starY(o,P.x);if(dx*dx+dy*dy<.8){P.st+=Math.pow(2,o.k);P.ex+=STAR;}}break;
-      case 'j':if(P.y<.05&&P.x+.5>o.x+.45+(-fat)&&P.x+.5<o.x+o.w-.45+fat)return 'dead';break;
+      case 'n':if(!starGot(P,o)){const dx=P.x+.5-o.x,dy=P.y+.5-starY(o,P.x);if(dx*dx+dy*dy<.8){if(o.k>=100)P.sr+=Math.pow(2,o.k-100);else P.st+=Math.pow(2,o.k);P.ex+=STAR;}}break;
+      case 'j':if(P.y<.05&&P.x+.5>o.x+.45+(-fat)&&P.x+.5<o.x+o.w-.45+fat&&hurt(P,o))return 'dead';break;
       case 'G':if(!P.gold){const dx=P.x+.5-o.x,dy=P.y+.5-o.y;if(dx*dx+dy*dy<.9)P.gold=1;}break;
       case 'e':{if(bit(P.sq,o.k))break;const[ex,ey]=enPos(o,P.x,LV.theme);
         if(overlap(P.x,P.y,1,1,ex+.1,ey,.8,.8)){
           if(P.vy<0&&P.y>ey+.35){squish(P,o);P.vy=JV*.85;P.ground=false;P.dju=0;P.stomp=1;}
           else if(o.up&&P.y<ey-.2);  // bumping a shelf bad guy from below does nothing
-          else if(overlap(hx,hy,hw,hh,ex+.17-fat,ey,.66+2*fat,.66+fat))return 'dead';
-        }else if(fat&&overlap(hx,hy,hw,hh,ex+.17-fat,ey,.66+2*fat,.66+fat))return 'dead';
+          else if(overlap(hx,hy,hw,hh,ex+.17-fat,ey,.66+2*fat,.66+fat)&&hurt(P,o))return 'dead';
+        }else if(fat&&overlap(hx,hy,hw,hh,ex+.17-fat,ey,.66+2*fat,.66+fat)&&hurt(P,o))return 'dead';
         break;}
       case 'B':{if(bit(P.sq,o.k))break;const[bx,by,top]=bossPos(o,P.x);
         if(P.x+1>bx+.15&&P.x<bx+2.85){
           // landing on him, or bonking him from above, counts as a squish (very forgiving)
           if(P.y>=top-.55){if(P.y<top+6){squish(P,o);P.vy=JV*1.1;P.ground=false;P.dju=0;P.stomp=1;}}
-          else if(overlap(hx,hy,hw,hh,bx+.25-fat,by,2.5+2*fat,top-by-.1+fat))return 'dead';
+          else if(overlap(hx,hy,hw,hh,bx+.25-fat,by,2.5+2*fat,top-by-.1+fat)&&hurt(P,o))return 'dead';
         }break;}
       case 'd':if(!P.dj&&!NOWINGS){const dx=P.x+.5-o.x,dy=P.y+.5-o.y;if(dx*dx+dy*dy<1.2)P.dj=1;}break;
       case 'F':if(P.mode!=='fly'&&P.x+.5>=o.x){P.mode='fly';P.ceil=o.ceil;P.vy*=.4;}break;
@@ -665,6 +721,7 @@ function drawMint(c,x,y,r,gold){
   c.fillStyle='rgba(255,255,255,.7)';c.beginPath();c.ellipse(x-r*.35,y-r*.45,r*.25,r*.12,-.5,0,TAU);c.fill();
 }
 // Silly (never scary) candy bad guys, one kind per world. Drawn standing on (0,0).
+let bigNow=1,warpFx=0;
 let bossHop=null; // {from,to,t} while the boss hops to his next spot
 function drawBoss(o){
   const Bs=LV.bosses,done=Bs.filter(b=>P&&bit(P.sq,b.k)).length,last=Bs[Bs.length-1];
@@ -771,7 +828,9 @@ function drawObj(o,T){
       g.globalAlpha=old?.45:1;g.save();g.translate(cx,cy);g.rotate(time*2);drawMint(g,0,0,U*.32);g.restore();g.globalAlpha=1;break;}
     case 'w':drawShelf(o,T);break;
     case 'q':drawBox(o);break;
-    case 'n':{if(P&&bit(P.st,o.k))break;const px=P?P.x:-99;if(o.fall&&o.x-px>7)break;
+    case 'T':drawStraw(o.x,0,o.y,false);break;
+    case 'X':drawStraw(o.x,0,1.5,true);break;
+    case 'n':{if(P&&starGot(P,o))break;const px=P?P.x:-99;if(o.fall&&o.x-px>7)break;
       const y=starY(o,px),cy=sy(y)+(y===o.y?Math.sin(time*4+o.k)*U*.05:0),c=['#ff5fa2','#ffb01f','#3cc46a','#3aa0ff','#a05cff'][o.k%5];
       g.save();g.translate(x,cy);g.rotate(o.fall&&y>o.y?time*5:Math.sin(time*2+o.k)*.25);g.lineJoin='round';g.lineWidth=U*.12;g.strokeStyle='#fff';star(g,0,0,U*.27,c);g.stroke();star(g,0,0,U*.27,c);g.fillStyle='rgba(255,255,255,.6)';circ(g,-U*.05,-U*.08,U*.05);g.restore();break;}
     case 'j':{const y=sy(0),w=o.w*U;g.fillStyle='#4a240e';rr(g,x,y-U*.02,w,U*.75,U*.3);g.fill();g.fillStyle='#7a4626';rr(g,x+U*.06,y+U*.02,w-U*.12,U*.3,U*.15);g.fill();
@@ -809,17 +868,30 @@ function drawShelf(o,T){
   g.fillStyle='#fff';g.fillRect(x+U*.1,y+U*.0,w-U*.2,U*.05);
 }
 // a surprise box: bump it from below and a treat pops out
+// a giant bendy candy straw, wide enough to jump into
+function drawStraw(x0,y0,h,out){
+  const x=sx(x0),w=U*2,y=sy(y0+h),b=sy(y0);
+  g.save();g.beginPath();g.rect(x+w*.1,y,w*.8,b-y);g.clip();g.fillStyle='#fff';g.fillRect(x,y,w,b-y);g.fillStyle='#a05cff';
+  for(let i=-2;i<h*2+2;i++){const yy=b-i*U*.6;g.beginPath();g.moveTo(x,yy);g.lineTo(x+w,yy-U*.7);g.lineTo(x+w,yy-U*1);g.lineTo(x,yy-U*.3);g.fill();}
+  g.fillStyle='rgba(255,255,255,.45)';g.fillRect(x+w*.2,y,w*.1,b-y);g.fillStyle='rgba(60,20,100,.18)';g.fillRect(x+w*.75,y,w*.15,b-y);g.restore();
+  g.fillStyle='#6a2fc0';rr(g,x,y-U*.05,w,U*.42,U*.15);g.fill();g.fillStyle='#c39bff';rr(g,x+U*.06,y,w-U*.12,U*.28,U*.12);g.fill();
+  g.fillStyle='#32105e';g.beginPath();g.ellipse(x+w/2,y+U*.02,w*.38,U*.12,0,0,TAU);g.fill();
+  if(!out){const a=y-U*(.9+Math.abs(Math.sin(time*4))*.35);g.fillStyle='#ffe066';g.strokeStyle='rgba(74,20,48,.7)';g.lineWidth=U*.08;g.lineJoin='round';g.beginPath();g.moveTo(x+w/2,a+U*.45);g.lineTo(x+w/2-U*.4,a);g.lineTo(x+w/2-U*.15,a);g.lineTo(x+w/2-U*.15,a-U*.4);g.lineTo(x+w/2+U*.15,a-U*.4);g.lineTo(x+w/2+U*.15,a);g.lineTo(x+w/2+U*.4,a);g.closePath();g.stroke();g.fill();}
+}
 function drawBox(o){
+  if(o.hid&&!(P&&bit(P.bx,o.k))){const tw=Math.sin(time*2+o.x);if(tw>.55){g.globalAlpha=(tw-.55)*2;star(g,sx(o.x+.5),sy(o.y+.5),U*.16,'#fff');g.globalAlpha=1;}return;} // just a tiny twinkle
   const used=P&&bit(P.bx,o.k),hop=o.hit?Math.max(0,1-(time-o.hit)*5):0,x=sx(o.x)+U*.03,y=sy(o.y+1)-Math.sin(hop*Math.PI)*U*.35+U*.03,s=U*.94;
   const a=used?'#e6d3dc':o.big?'#ffc21a':'#ff6fb0',b=used?'#cbb4c0':o.big?'#e09a00':'#e0468c',rib=used?'#f4eaf0':o.big?'#fff3c4':'#fff';
   g.fillStyle=b;rr(g,x,y,s,s,s*.16);g.fill();g.fillStyle=a;rr(g,x+s*.05,y+s*.05,s*.9,s*.84,s*.13);g.fill();
   g.fillStyle=rib;g.fillRect(x+s*.42,y+s*.05,s*.16,s*.84);g.fillRect(x+s*.05,y+s*.4,s*.9,s*.15);
-  if(!used){g.fillStyle=o.big?'#ff5fa2':'#ffd84a';circ(g,x+s*.5,y+s*.47,s*.23);star(g,x+s*.5,y+s*.48,s*.17,'#fff');
+  if(!used&&o.pw){g.fillStyle=o.pw==='star'?`hsl(${time*200%360},90%,75%)`:'#fff';circ(g,x+s*.5,y+s*.47,s*.36);if(o.pw==='star')star(g,x+s*.5,y+s*.48,s*.3,'#ffb800');else drawCupcakeIcon(x+s*.5,y+s*.47,s*.62);}
+  else if(!used){g.fillStyle=o.big?'#ff5fa2':'#ffd84a';circ(g,x+s*.5,y+s*.47,s*.23);star(g,x+s*.5,y+s*.48,s*.17,'#fff');
     g.fillStyle=rib;for(const k of[-1,1]){g.beginPath();g.ellipse(x+s*.5+k*s*.15,y-s*.03,s*.15,s*.09,k*.5,0,TAU);g.fill();}}
 }
+function drawCupcakeIcon(x,y,s){g.save();g.translate(x,y);drawCup(g,s,SV.look,0,false,false,0);g.restore();}
 // Catherine Cottoncandy (Harper's character) floats along and tosses gummy stars
 function drawCatherine(){
-  if(!P||S==='menu')return;
+  if(!P||S==='menu'||P.room)return;
   for(const o of LV.objs){if(o.t!=='Y')continue;const d=P.x-o.x+6,span=o.w+4;if(d<0||d>span)continue;
     const inn=Math.min(1,d/4,(span-d)/4),e=inn*inn*(3-2*inn),x=sx(P.x+6.6+Math.sin(time*1.3)*.4),y=sy(Math.min(7.6,camY+GY/U-2.1)+(1-e)*(H/U)+Math.sin(time*2.6)*.2),s=U*2.3;
     g.save();g.translate(x,y);g.rotate(Math.sin(time*1.7)*.08);
@@ -892,13 +964,15 @@ function drawGround(T){
 function draw(){
   const T=THEMES[LV.theme];
   g.setTransform(DPR,0,0,DPR,0,0);
-  drawBG(T,camX,camY);
-  drawGround(T);
+  const room=P?P.room:0;camY-=room;drawBG(room?ROOMTHEME:T,camX,camY);drawGround(room?ROOMTHEME:T);camY+=room;
+  if(room){const y=sy(ROOM);for(let i=0;i<14;i++){const px=((hash(i+60)*W*1.4-camX*U*.6)%(W*1.4)+W*1.4)%(W*1.4)-W*.2;g.globalAlpha=.35+.3*Math.sin(time*3+i);star(g,px,y-U*(1+hash(i+80)*6),U*.14,'#ffe066');}g.globalAlpha=1;
+    const tx=P.out-(LV.straw.out-LV.straw.x)+4;g.font=`700 ${U*.6}px Fredoka,system-ui`;g.textAlign='left';g.textBaseline='middle';g.lineWidth=U*.12;g.strokeStyle='rgba(74,20,48,.6)';g.fillStyle='#ffe066';g.strokeText('Secret treat room!',sx(tx),sy(ROOM+4.6));g.fillText('Secret treat room!',sx(tx),sy(ROOM+4.6));
+    drawStraw(P.out,ROOM,3,true);}
   // fly ceiling
   if(P&&P.mode==='fly'){const y=sy(P.ceil);if(y>-U){g.fillStyle=T.frost;g.fillRect(0,0,W,y);g.fillStyle=T.frost2;g.fillRect(0,y-U*.15,W,U*.15);}}
   const x0=camX-2,x1=camX+W/U+2;
   // towers, shelves and puddles first, so treats and bad guys show in front of them
-  for(const pass of[0,1])for(const o of LV.objs){if(o.x2<x0)continue;if(o.x>x1)break;if('wj'.includes(o.t)===!!pass)continue;drawObj(o,T);}
+  for(const pass of[0,1])for(const o of LV.objs){if(o.x2<x0)continue;if(o.x>x1)break;if('wjTX'.includes(o.t)===!!pass)continue;drawObj(o,T);}
   drawCatherine();
   drawFinish(T);
   // attempt label at the start
@@ -910,17 +984,23 @@ function draw(){
     if(P.boost>0){const bx=sx(P.x),by=sy(P.y+.5);g.strokeStyle='rgba(255,255,255,.85)';g.lineCap='round';for(let i=0;i<5;i++){const yy=by+(i-2)*U*.18,len=U*(.8+((time*20+i*3)%1)*1.2);g.lineWidth=U*.07;g.beginPath();g.moveTo(bx-U*.1,yy);g.lineTo(bx-U*.1-len,yy);g.stroke();}}
     const px=sx(P.x+.5),py=sy(P.y+.5);
     if(P.mode==='fly'&&S==='play'){for(let i=0;i<2;i++)parts.push({x:P.x+.1,y:P.y+.3+Math.random()*.4,vx:-2-Math.random()*2,vy:(Math.random()-.5),life:.5,max:.5,r:.08,c:['#ff7eb6','#ffd84a','#fff'][Math.floor(Math.random()*3)]});}
-    g.save();g.translate(px,py);g.rotate(P.rot);if(P.dj)drawWings(g,U*1.02,time*(P.ground?1:2));drawCup(g,U*1.02,SV.look,P.x*2.2,P.mode==='run'&&P.ground,P.mode==='fly',time);g.restore();
+    bigNow+=((P.big?1.6:1)-bigNow)*.18;
+    if(P.inv>0){const fade=P.inv<1.5&&Math.sin(time*25)<0?.25:1;for(let i=0;i<5;i++){g.globalAlpha=fade*(.75-i*.13);g.fillStyle=`hsl(${(time*400+i*60)%360},95%,65%)`;circ(g,px-i*U*.38,py+Math.sin(time*14+i)*U*.08,U*(.72-i*.09));}g.globalAlpha=fade;g.fillStyle='#fff';circ(g,px,py,U*.6);g.globalAlpha=1;
+      if(S==='play')parts.push({x:P.x+Math.random(),y:P.y+Math.random(),vx:-2,vy:Math.random()*2,life:.5,max:.5,r:.08,c:`hsl(${time*500%360},95%,70%)`});}
+    if(P.safe>0&&S==='play'&&Math.sin(time*30)<0)g.globalAlpha=.35;
+    g.save();g.translate(px,py-(bigNow-1)*U*.5);g.scale(bigNow,bigNow);g.rotate(P.rot);if(P.dj)drawWings(g,U*1.02,time*(P.ground?1:2));drawCup(g,U*1.02,SV.look,P.x*2.2,P.mode==='run'&&P.ground,P.mode==='fly',time);g.restore();g.globalAlpha=1;
   }
   // particles
   for(const p of parts){g.globalAlpha=Math.max(0,p.life/p.max);g.fillStyle=p.c;if(p.sq){g.save();g.translate(sx(p.x),sy(p.y));g.rotate(p.a||0);g.fillRect(-U*p.r,-U*p.r*.35,U*p.r*2,U*p.r*.7);g.restore();}else circ(g,sx(p.x),sy(p.y),U*p.r);}
   g.globalAlpha=1;
+  // a round candy curtain opens after going through a warp straw
+  if(warpFx>0&&P){const R=Math.hypot(W,H)*(1-warpFx)*1.1+U;g.fillStyle='#ff7eb6';g.beginPath();g.rect(0,0,W,H);g.arc(sx(P.x+.5),sy(P.y+.5),R,0,TAU,true);g.fill();}
   // HUD
   if(S!=='menu'&&P){
     const bw=Math.min(W*.5,360),bx=(W-bw)/2,by=12+safeTop;
     g.fillStyle='rgba(255,255,255,.75)';rr(g,bx,by,bw,16,8);g.fill();
     const pr=Math.min(1,P.x/LV.len);g.fillStyle='#2f9e44';rr(g,bx+3,by+3,Math.max(10,(bw-6)*pr),10,5);g.fill();
-    g.fillStyle='#4a1430';g.font='700 16px Fredoka,system-ui';g.textAlign='left';g.textBaseline='middle';g.fillText(Math.floor(pr*100)+'%',bx+bw+8,by+8);
+    g.fillStyle=P.room?'#fff':'#4a1430';g.font='700 16px Fredoka,system-ui';g.textAlign='left';g.textBaseline='middle';g.fillText(Math.floor(pr*100)+'%',bx+bw+8,by+8);
     // points this run: the same ones the leaderboard counts (finish and few-tries points land at the end)
     const goal=S==='win'&&lastRun?runScore(lastRun):livePoints(P);
     ptsShow=goal<ptsShow?goal:Math.min(goal,ptsShow+Math.max(2,(goal-ptsShow)*.12));
@@ -933,7 +1013,7 @@ function draw(){
     for(let k=0;k<LV.cherries;k++){const has=bit(P.got,k)||(SV.got[LVi]&&SV.got[LVi][k]);g.globalAlpha=bit(P.got,k)?1:has?.55:.25;drawMint(g,bx-14-k*22,by+9,8);}
     g.globalAlpha=1;
   }
-  for(const q of pops){g.globalAlpha=Math.min(1,q.life*2);g.font=`700 ${Math.round(U*.55*q.big)}px Fredoka,system-ui`;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=5;g.strokeStyle='rgba(74,20,48,.8)';g.fillStyle=q.c;g.strokeText(q.s,sx(q.x),sy(q.y));g.fillText(q.s,sx(q.x),sy(q.y));}
+  for(const q of pops){if(q.dx&&P)q.x=P.x+q.dx;g.globalAlpha=Math.min(1,q.life*2);g.font=`700 ${Math.round(U*.55*q.big)}px Fredoka,system-ui`;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=5;g.strokeStyle='rgba(74,20,48,.8)';g.fillStyle=q.c;g.strokeText(q.s,sx(q.x),sy(q.y));g.fillText(q.s,sx(q.x),sy(q.y));}
   g.globalAlpha=1;
   if(flash>0){g.fillStyle=`rgba(255,255,255,${flash})`;g.fillRect(0,0,W,H);}
 }
@@ -941,6 +1021,13 @@ function draw(){
 // ---------- points ----------
 let starRun=0,starT=-9,ptsShow=0,ptsPop=0,pops=[];
 function countBits(m){let n=0;while(m>0){n+=m%2;m=Math.floor(m/2);}return n;}
+function powerFx(e){
+  const t=AU.ctx?AU.ctx.currentTime:0,say=(s,c)=>pops.push({dx:2.2,x:0,y:P.y+2.6,s,c,big:1.4,life:1.3});
+  if(e==='warp'||e==='pop'){warpFx=1;[72,67,62,57].forEach((m,i)=>tone(e==='warp'?m:129-m,t+i*.06,.1,'square',.08));}
+  else if(e==='star'){say('Sugar star!','#ffd23a');[72,76,79,84,79,84,88].forEach((m,i)=>tone(m,t+i*.07,.14,'square',.07));}
+  else if(e==='big'){say('Giant cupcake!','#ff9ccb');[48,55,60,67,72].forEach((m,i)=>tone(m,t+i*.07,.16,'square',.09));}
+  else if(e==='shrink'){say('Phew!','#fff');[72,66,60].forEach((m,i)=>tone(m,t+i*.07,.12,'triangle',.15));}
+}
 function livePoints(P){return PTS.mint*countBits(P.got)+P.sp+P.ex+(P.gold?PTS.gold:0);}
 function popPoints(n,c,more){pops.push({x:P.x+.5,y:P.y+1.5,s:'+'+n+(more||''),c,big:n>=400?1.5:n>=200?1.2:1,life:n>=400?1.3:.9});ptsPop=1;}
 
@@ -963,11 +1050,12 @@ function camUpdate(dt,snap){
   let ty;
   const visUp=GY/U-1.2;
   if(P.mode==='fly')ty=Math.max(0,P.ceil+.5-visUp);
-  else ty=Math.max(0,P.y-visUp*.55);
+  else ty=P.room+Math.max(0,P.y-P.room-visUp*.55);
+  if(Math.abs(ty-camY)>20)snap=true; // through a warp straw
   camX=tx;camY=snap?ty:camY+(ty-camY)*Math.min(1,dt*5);
 }
 function startLevel(i){
-  audioInit();LVi=i;LV=LEVELS[i];attempt=1;cps=[];newGot=0;ptsShow=0;pops=[];bossCp=null;bossHop=null;
+  audioInit();LVi=i;LV=LEVELS[i];attempt=1;cps=[];newGot=0;ptsShow=0;pops=[];bossCp=null;bossHop=null;bigNow=1;warpFx=0;
   hide('menu');hide('winScr');hide('pauseScr');$('pauseBtn').classList.remove('hidden');
   beginAttempt(false);resize();
 }
@@ -986,8 +1074,9 @@ function die(){
 // A checkpoint only goes where nothing tricky is right ahead, so she never comes back just before a spike.
 function safeAhead(){
   for(let i=P.i0;i<LV.objs.length;i++){const o=LV.objs[i];if(o.x>P.x+(o.kind||o.roll?9:3.5)){if(o.x>P.x+9)break;continue;}if(o.x2<P.x+.5)continue;
+    if((o.y>=ROOM)!==(P.room>0))continue;
     if(o.t==='b'){if(P.mode==='fly'||(o.y+o.h>P.y+.05&&o.y<P.y+1.5))return false;}
-    else if('smhopeBj'.includes(o.t))return false;}
+    else if('smhopeBjT'.includes(o.t))return false;}
   return true;
 }
 function respawn(){
@@ -1217,12 +1306,13 @@ function frame(now){
     acc+=dt;
     while(acc>=DT){
       acc-=DT;
-      const before=P.got,mode=P.mode,hadWings=P.dj,sqBefore=P.sq,spBefore=P.sp,goldBefore=P.gold,stBefore=P.st,bxBefore=P.bx;
+      const before=P.got,mode=P.mode,hadWings=P.dj,sqBefore=P.sq,spBefore=P.sp,goldBefore=P.gold,stBefore=P.st+P.sr,bxBefore=P.bx;
       const r=step(P,hold,LV,0);
       if(P.got!==before){sfx('mint');popPoints(PTS.mint*(countBits(P.got)-countBits(before)),'#fff');for(let i=0;i<12;i++){const a=i/12*TAU;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*4,vy:Math.sin(a)*4,life:.5,max:.5,r:.07,c:'#ff4f6a'});}}
-      if(P.st!==stBefore){starRun=time-starT<1.2?starRun+1:0;starT=time;if(AU.ctx)tone(76+[0,2,4,7,9,12,14,16][Math.min(7,starRun)],AU.ctx.currentTime,.12,'sine',.12);
+      if(P.ev){powerFx(P.ev);P.ev='';}
+      if(P.st+P.sr!==stBefore){starRun=time-starT<1.2?starRun+1:0;starT=time;if(AU.ctx)tone(76+[0,2,4,7,9,12,14,16][Math.min(7,starRun)],AU.ctx.currentTime,.12,'sine',.12);
         pops.push({x:P.x+.5,y:P.y+1.3,s:'+'+STAR,c:'#fff',big:.75,life:.6});ptsPop=Math.max(ptsPop,.3);for(let i=0;i<6;i++){const a=i/6*TAU;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*3,vy:Math.sin(a)*3,life:.35,max:.35,r:.06,c:'#fff6a0'});}}
-      if(P.bx!==bxBefore){const q=LV.objs.find(o=>o.t==='q'&&bit(P.bx,o.k)&&!bit(bxBefore,o.k));q.hit=time;sfx('mint');sfx('squish');popPoints(q.big?BIGBOX:BOX,q.big?'#ffd23a':'#fff');
+      if(P.bx!==bxBefore){const q=LV.objs.find(o=>o.t==='q'&&bit(P.bx,o.k)&&!bit(bxBefore,o.k));if(q.hid)pops.push({x:P.x+.5,y:P.y+2.6,s:'Secret!',c:'#9fe3ff',big:1.2,life:1.2});q.hit=time;sfx('mint');sfx('squish');popPoints(q.big?BIGBOX:BOX,q.big?'#ffd23a':'#fff');
         for(let i=0;i<(q.big?24:12);i++)parts.push({x:q.x+.5,y:q.y+1.2,vx:(Math.random()-.5)*5,vy:4+Math.random()*5,life:.9,max:.9,r:.1,sq:i%2,a:i,c:['#ff5fa2','#ffd84a','#5fd3ff','#3cc46a','#9b5cff'][i%5],grav:1});}
       if(P.gold!==goldBefore){sfx('win');popPoints(PTS.gold,'#ffd23a');for(let i=0;i<26;i++){const a=i/26*TAU;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*6,vy:Math.sin(a)*6,life:.8,max:.8,r:.09,c:i%2?'#ffd23a':'#fff6c9'});}}
       if(P.mode!==mode)sfx('portal');
@@ -1245,7 +1335,7 @@ function frame(now){
   for(const p of parts){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.grav)p.vy-=18*p.grav*dt;if(p.sq)p.a+=dt*6;}
   for(const q of pops){q.life-=dt;q.y+=dt*1.4;}pops=pops.filter(q=>q.life>0);if(ptsPop>0)ptsPop=Math.max(0,ptsPop-dt*4);
   parts=parts.filter(p=>p.life>0);if(parts.length>400)parts.splice(0,parts.length-400);
-  if(flash>0)flash-=dt*3;
+  if(flash>0)flash-=dt*3;if(warpFx>0)warpFx-=dt*2.2;
   if(bossHop){bossHop.t+=dt;if(bossHop.t>.7)bossHop=null;}
   draw();
   requestAnimationFrame(frame);
@@ -1254,7 +1344,7 @@ window.addEventListener('resize',resize);
 renderMenu();resize();requestAnimationFrame(frame);syncBoard();
 
 // for testing
-window.CD={bossPos,get cps(){return cps;},starY,bit,PARTS,GOLD,livePoints,get shown(){return Math.round(ptsShow);},polePts,get lastRun(){return lastRun;},runScore,genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
+window.CD={bossPos,get cps(){return cps;},starY,bit,PARTS,GOLD,livePoints,get shown(){return Math.round(ptsShow);},polePts,get lastRun(){return lastRun;},runScore,genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},set noPower(v){NOPOWER=v;},starGot,ROOM,LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
 </script>
 </body>
 </html>
