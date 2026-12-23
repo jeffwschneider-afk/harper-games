@@ -110,7 +110,7 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
       <button class="go soft sm" id="practiceBtn">Checkpoints: on</button>
       <button class="go soft sm" id="soundBtn">Music: on</button>
     </div>
-    <p class="tip">Tap to jump. Hold to keep jumping! Grab wings to double jump. Squish bad guys in a row for combos! Swipe right to zoom! Look for a golden peppermint, and jump high onto the candy cane pole at the end!</p>
+    <p class="tip">Tap to jump. Hold to keep jumping! Grab wings to double jump. Swipe right to zoom! Squish bad guys in a row, bump surprise boxes from below, and hop up the wafers to find treats in the sky!</p>
   </div>
 </div>
 <div id="safe"></div>
@@ -138,7 +138,7 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
     </div>
     <div id="boardList" class="hidden">
       <div id="ranks"></div>
-      <p class="tip">Finish a level to score! Get peppermints, squish bad guys in a row, find the golden peppermint, grab the pole up high and use fewer tries for more points.</p>
+      <p class="tip">Finish a level to score! Get peppermints, squish bad guys in a row, find the golden peppermint, catch gummy stars, bump surprise boxes, grab the pole up high and use fewer tries for more points.</p>
       <div id="champs"></div>
     </div>
     <p id="boardMsg"></p>
@@ -346,6 +346,61 @@ for(let ver=2;ver<=3;ver++)for(let w=0;w<WORLD_COUNT;w++){
 // The level checker picked these spots: every one can be reached and the level still finished.
 const GOLD=[[105,4.6],[151,4.6],[193,5.2],[121,4.6],[155,4.6],[120,4.6],[141,4.6],[193,4.6],[156,4.6],[155,4.6],[108,4.6],[161,4.6],[214,4.6],[169,4.6],[183,4.6],[118,4.9],[171,4.6],[199,5.7]];
 GOLD.forEach(([x,y],i)=>{const O=LEVELS[i].objs;O.push({t:'G',x,y,w:1,x2:x+1});O.sort((a,b)=>a.x-b.x);});
+// ---------- extra parts: things to do in the middle and up high ----------
+// Each part starts and ends with flat, empty ground and is slipped into an open stretch of a level, so the
+// jumps on both sides stay exactly the same. Wafer shelves and cake towers can be run past from below and
+// landed on from above, so the high paths are always a choice and never block the ground path.
+// w = shelf or tower top, q = surprise box, n = gummy star, j = fudge puddle, Y = Catherine Cottoncandy flying by.
+const PARTS={
+  // surprise boxes to bump from below, with a second row up high
+  B(S){S.box(6,2.6);S.shelf(9.5,1.7,6);S.box(12,4.3);S.stars(9.8,2.2,4,1.4);S.shelf(14.5,3.4,7);S.stars(15,3.9,5,1.4);S.box(18.5,6,'big');S.box(24,2.6);return 31;},
+  // climb the wafer steps up into the sky
+  A(S){for(let i=0;i<5;i++){S.shelf(5+i*4.4,1.7*(i+1),5.4);S.star(8.4+i*4.4,1.7*(i+1)+.6);}
+    S.shelf(27,8.5,9);S.stars(28,9,6,1.3);S.box(32,11,'big');S.stars(36.8,8.2,5,.9,-1.5);S.stars(10,.6,6,2.6);return 47;},
+  // tall cake towers at different heights, with stars on the ground below
+  C(S){S.tower(5,1.7,5);S.tower(9.5,3.4,5);S.star(7,2.3);S.stars(10.5,4,3,1.3);S.tower(16,3.4,4);S.tower(20,5.1,6);S.stars(20.8,5.7,4,1.3);S.box(22.5,7.7);S.tower(28,2.6,5);S.stars(28.8,3.2,3,1.3);S.stars(7,.6,6,3);return 40;},
+  // Catherine Cottoncandy floats by and tosses down gummy stars
+  D(S){S.fly(5,30);for(let i=0;i<9;i++)S.drop(8+i*2.8,[.7,.7,2.4][i%3]);S.shelf(13,1.7,5);S.shelf(22,1.7,5);S.shelf(26,3.4,5);S.stars(27,4,3,1.3);return 40;},
+  // bounce pad up to a long high path
+  E(S,hard){S.pad(6);S.shelf(8.6,3.4,15);S.stars(9.6,4,4,1.3);S.box(13.5,6);S.shelf(18,5.1,8);S.stars(19,5.7,5,1.3);S.box(23.5,7.7,'big');
+    if(hard)S.baddie(19.5,5.1,3);S.stars(9,.6,5,3);return 36;},
+  // Cocoa Castle's fudge puddles, with wafer bridges over them
+  F(S,hard){S.fudge(8,2.2);S.shelf(6,1.7,7);S.stars(7,2.3,4,1.4);S.shelf(12,3.4,6);S.stars(13,4,3,1.3);S.box(15,6);S.fudge(20,2.2);S.shelf(18.5,1.7,6);S.stars(19,2.3,4,1.4);if(hard)S.shelf(23.5,3.4,5);return 33;},
+};
+const PART_PLAN=['BAD','ECB','DBC', 'EDB','ABC','CED', 'FBC','FEA','FDB', 'CBA','DEB','ABE', 'BED','CAB','EDC', 'AEB','DCA','BAE']; // by world, then version
+LEVELS.forEach((L,li)=>{
+  const plan=PART_PLAN[L.world*3+L.ver-1],O=L.objs;let nS=0,nB=0,nE=L.enemies;
+  // open ground between obstacles, as [from,to]
+  const spots=()=>{
+    const iv=[];let fx=null;
+    for(const o of O){if(o.t==='F')fx=o.x;else if(o.t==='R')iv.push([fx-3,o.x+2]);else if(o.t==='A')iv.push([o.x-6,L.len]);else iv.push('cGd'.includes(o.t)?[o.x-1.5,o.x+1.5]:[o.x,o.x2]);}
+    iv.sort((a,b)=>a[0]-b[0]);const g=[];let end=12;
+    for(const[a,b]of iv){if(a-end>=5)g.push([end,a]);end=Math.max(end,b);}
+    return g;};
+  // pick the open stretches nearest to a quarter, a half and most of the way through, from the back so earlier ones don't move
+  const g=spots(),used=[],train=O.find(o=>o.t==='e'&&o.r===.5).x,at=[.2,.5,.8].map(f=>{
+    const c=g.filter(v=>!used.includes(v)&&v[1]<=train+.1).sort((a,b)=>Math.abs(a[0]-f*train)-Math.abs(b[0]-f*train))[0];used.push(c);return c;}).sort((a,b)=>a[0]-b[0]);
+  L.parts=[];
+  for(let k=2;k>=0;k--){
+    // half a step after the last obstacle; the part's own flat start leaves room to land
+    const x0=at[k][0]+1,N=[],put=o=>N.push(o);
+    const S={shelf:(x,y,w)=>put({t:'w',x:x0+x,y,w}),tower:(x,y,w)=>put({t:'w',x:x0+x,y,w,cake:1}),
+      box:(x,y,big)=>put({t:'q',x:x0+x,y,w:1,big:big?1:0,k:nB++}),star:(x,y)=>put({t:'n',x:x0+x,y,w:.1,k:nS++}),
+      stars:(x,y,n,gap,dy=0)=>{for(let i=0;i<n;i++)S.star(x+i*gap,y+dy*i);},drop:(x,y)=>put({t:'n',x:x0+x,y,w:.1,k:nS++,fall:1}),
+      fly:(x,w)=>put({t:'Y',x:x0+x,y:0,w}),pad:x=>put({t:'p',x:x0+x,y:0,w:1}),fudge:(x,w)=>put({t:'j',x:x0+x,y:0,w}),
+      baddie:(x,y,r)=>put({t:'e',x:x0+x,y,w:r+1,r,k:nE++,up:1,sh:x0})};
+    const len=PARTS[plan[k]](S,L.ver>1);
+    for(const o of O)if(o.x>=x0){o.x+=len;o.x2+=len;o.sh=(o.sh||0)+len;}
+    if(L.bossX>=x0)L.bossX+=len;L.len+=len;
+    for(const o of N){o.x2=o.x+o.w;O.push(o);}
+    for(const q of L.parts){q[1]+=len;q[2]+=len;}
+    L.parts.unshift([plan[k],x0,x0+len]);
+  }
+  O.sort((a,b)=>a.x-b.x);L.enemies=nE;L.stars=nS;L.boxes=nB;
+});
+const STAR=20,BOX=100,BIGBOX=300; // points
+// how high a gummy star is right now: the ones Catherine tosses fall as the cupcake gets closer
+function starY(o,px){return o.fall?Math.max(o.y,o.y+(o.x-px-3.2)*1.5):o.y;}
 // Candy cane pole at the finish: the higher the grab, the more points.
 const POLE=[[0,100],[.7,200],[1.4,400],[2.3,700],[3.2,1000]];
 function polePts(y){let n=100;for(const[h,v]of POLE)if(y>=h)n=v;return n;}
@@ -353,7 +408,7 @@ const CHAIN=[50,100,200,400]; // squishes in a row without touching the ground
 const ENEMY_NAMES=['Sour Drops','Wiggle Worms','Cocoa Beans','Brain Freezes','Crumb Bugs','Gum Bubbles'];
 // where a bad guy is depends only on how far the cupcake has run, so every try plays the same
 function enPos(o,px,kind){
-  const t=px/SPD,ph=(t*1.3)%(2*o.r),left=ph<o.r,off=left?o.r-ph:ph-o.r;
+  const t=(px-(o.sh||0))/SPD,per=2*o.r,ph=((t*1.3)%per+per)%per,left=ph<o.r,off=left?o.r-ph:ph-o.r;
   let ey=o.y;if(kind===5)ey+=Math.abs(Math.sin(t*2.2))*.7;
   return [o.x+off,ey,left?-1:1];
 }
@@ -386,7 +441,7 @@ function totalCherries(){let n=0;for(const a of SV.got)for(const v of a)if(v)n++
 
 // ---------- game state ----------
 let bossCp=null,readyT=0,S='menu',LVi=0,LV=LEVELS[0],P=null,hold=false,acc=0,attempt=1,cps=[],cpTimer=0,deadT=0,camX=0,camY=0,menuT=0,parts=[],flash=0,practice=SV.cpOn!==false,newGot=0,time=0;
-function newP(){return {x:0,y:0,vy:0,mode:'run',ceil:7,ground:true,used:0,got:0,i0:0,padT:0,rot:0,dj:0,dju:0,ph:false,djFx:0,sq:0,stomp:0,boost:0,boostCd:0,chain:0,sp:0,gold:0,pole:0};}
+function newP(){return {x:0,y:0,vy:0,mode:'run',ceil:7,ground:true,used:0,got:0,i0:0,padT:0,rot:0,dj:0,dju:0,ph:false,djFx:0,sq:0,stomp:0,boost:0,boostCd:0,chain:0,sp:0,gold:0,pole:0,st:0,bx:0,ex:0};}
 let NOWINGS=false; // the level checker turns wings off to prove every level works without them
 function bit(m,k){return Math.floor(m/Math.pow(2,k))%2===1;}
 function overlap(ax,ay,aw,ah,bx,by,bw,bh){return ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by;}
@@ -420,6 +475,15 @@ function step(P,hold,LV,fat){
     if(P.vy<=0.01&&top-P.y<=0.45){P.y=top;P.vy=0;P.ground=true;}
     else if(P.mode==='fly'&&P.vy>=-0.01&&P.y+1-o.y<=0.45){P.y=o.y-1;P.vy=0;}
   }
+  // shelves and towers: only the top is there, and only from above
+  for(let i=P.i0;i<O.length;i++){
+    const o=O[i];if(o.x>P.x+1.5)break;
+    if(o.t==='w'){if(P.vy<=0&&P.y<=o.y&&P.y-P.vy*DT>=o.y-1e-6&&P.x+.85>o.x&&P.x+.15<o.x+o.w){P.y=o.y;P.vy=0;P.ground=true;}}
+    else if(o.t==='q'&&P.x+.95>o.x&&P.x+.05<o.x+1){
+      if(P.vy>0&&P.y+1>=o.y&&P.y+1-P.vy*DT<=o.y+.05){P.y=o.y-1;P.vy=-1.5;if(!bit(P.bx,o.k)){P.bx+=Math.pow(2,o.k);P.ex+=o.big?BIGBOX:BOX;}}
+      else if(P.vy<=0&&P.y<=o.y+1&&P.y-P.vy*DT>=o.y+1-1e-6){P.y=o.y+1;P.vy=0;P.ground=true;}
+    }
+  }
   const hx=P.x+.14,hy=P.y+.1,hw=.72,hh=.78;
   for(let i=P.i0;i<O.length;i++){
     const o=O[i];if(o.x>P.x+1.5)break;
@@ -432,14 +496,17 @@ function step(P,hold,LV,fat){
       case 'p':if(P.padT<=0&&overlap(P.x,P.y,1,1,o.x+.1,o.y,.8,.3)){P.vy=P.mode==='fly'?FLYMAX:PADV;P.ground=false;P.padT=.2;}break;
       case 'o':if(hold&&!bit(P.used,o.k)){const dx=P.x+.5-(o.x+.5),dy=P.y+.5-(o.y+.5);if(dx*dx+dy*dy<1.1){P.used+=Math.pow(2,o.k);P.vy=P.mode==='fly'?FLYMAX:ORBV;P.ground=false;}}break;
       case 'c':if(!bit(P.got,o.k)){const dx=P.x+.5-(o.x),dy=P.y+.5-(o.y);if(dx*dx+dy*dy<.9)P.got+=Math.pow(2,o.k);}break;
+      case 'n':if(!bit(P.st,o.k)){const dx=P.x+.5-o.x,dy=P.y+.5-starY(o,P.x);if(dx*dx+dy*dy<.8){P.st+=Math.pow(2,o.k);P.ex+=STAR;}}break;
+      case 'j':if(P.y<.05&&P.x+.5>o.x+.45+(-fat)&&P.x+.5<o.x+o.w-.45+fat)return 'dead';break;
       case 'G':if(!P.gold){const dx=P.x+.5-o.x,dy=P.y+.5-o.y;if(dx*dx+dy*dy<.9)P.gold=1;}break;
       case 'e':{if(bit(P.sq,o.k))break;const[ex,ey]=enPos(o,P.x,LV.theme);
         if(overlap(P.x,P.y,1,1,ex+.1,ey,.8,.8)){
           if(P.vy<0&&P.y>ey+.35){squish(P,o);P.vy=JV*.85;P.ground=false;P.dju=0;P.stomp=1;}
+          else if(o.up&&P.y<ey-.2);  // bumping a shelf bad guy from below does nothing
           else if(overlap(hx,hy,hw,hh,ex+.17-fat,ey,.66+2*fat,.66+fat))return 'dead';
         }else if(fat&&overlap(hx,hy,hw,hh,ex+.17-fat,ey,.66+2*fat,.66+fat))return 'dead';
         break;}
-      case 'B':{if(bit(P.sq,o.k))break;const bx=o.x+Math.sin(P.x/SPD*2)*.4,top=1.8;
+      case 'B':{if(bit(P.sq,o.k))break;const bx=o.x+Math.sin((P.x-(o.sh||0))/SPD*2)*.4,top=1.8;
         if(P.x+1>bx+.15&&P.x<bx+o.w-.15){
           // landing on him, or bonking him from above, counts as a squish (very forgiving)
           if(P.y>=top-.55){if(P.y<top+4){squish(P,o);P.vy=JV*1.1;P.ground=false;P.dju=0;P.stomp=1;}}
@@ -581,7 +648,7 @@ function drawBoss(o){
   const Bs=LV.bosses,done=Bs.filter(b=>P&&bit(P.sq,b.k)).length,last=Bs[Bs.length-1];
   const friend=done===Bs.length;
   if(friend?o!==last:Bs.indexOf(o)!==done)return;     // only one boss on screen
-  let bx=o.x+(P&&!friend?Math.sin(P.x/SPD*2)*.4:0),lift=0;
+  let bx=o.x+(P&&!friend?Math.sin((P.x-(o.sh||0))/SPD*2)*.4:0),lift=0;
   if(bossHop&&bossHop.to===o){const f=Math.min(1,bossHop.t/.7);bx=bossHop.from.x+(o.x-bossHop.from.x)*f;lift=Math.sin(f*Math.PI)*4;}
   const hurt=done,s=U*3,cx=sx(bx+1.5),cy=sy(lift);
   g.save();g.translate(cx,cy);
@@ -673,6 +740,13 @@ function drawObj(o,T){
     case 'd':{if(P&&P.dj)break;const cx=x,cy=sy(o.y)+Math.sin(time*4)*U*.1;g.fillStyle='rgba(159,220,255,.35)';circ(g,cx,cy,U*.55);g.save();g.translate(cx,cy);drawWings(g,U*.9,time);g.fillStyle='#ffd84a';star(g,0,0,U*.22,'#ffd84a');g.restore();break;}
     case 'c':{if(P&&bit(P.got,o.k))break;const old=SV.got[LVi]&&SV.got[LVi][o.k];const cx=x,cy=sy(o.y)+Math.sin(time*4+o.k)*U*.06;
       g.globalAlpha=old?.45:1;g.save();g.translate(cx,cy);g.rotate(time*2);drawMint(g,0,0,U*.32);g.restore();g.globalAlpha=1;break;}
+    case 'w':drawShelf(o,T);break;
+    case 'q':drawBox(o);break;
+    case 'n':{if(P&&bit(P.st,o.k))break;const px=P?P.x:-99;if(o.fall&&o.x-px>7)break;
+      const y=starY(o,px),cy=sy(y)+(y===o.y?Math.sin(time*4+o.k)*U*.05:0),c=['#ff5fa2','#ffb01f','#3cc46a','#3aa0ff','#a05cff'][o.k%5];
+      g.save();g.translate(x,cy);g.rotate(o.fall&&y>o.y?time*5:Math.sin(time*2+o.k)*.25);g.lineJoin='round';g.lineWidth=U*.12;g.strokeStyle='#fff';star(g,0,0,U*.27,c);g.stroke();star(g,0,0,U*.27,c);g.fillStyle='rgba(255,255,255,.6)';circ(g,-U*.05,-U*.08,U*.05);g.restore();break;}
+    case 'j':{const y=sy(0),w=o.w*U;g.fillStyle='#4a240e';rr(g,x,y-U*.02,w,U*.75,U*.3);g.fill();g.fillStyle='#7a4626';rr(g,x+U*.06,y+U*.02,w-U*.12,U*.3,U*.15);g.fill();
+      g.fillStyle='#a8683c';for(let i=0;i<3;i++){const a=(time*.7+i*.37)%1;g.globalAlpha=1-a;circ(g,x+w*(.22+i*.28),y+U*(.1-a*.35),U*(.06+a*.09));}g.globalAlpha=1;break;}
     case 'G':{if(P&&P.gold)break; // peeks out of a little cloud that fades as she gets close
       const cx=x,cy=sy(o.y)+Math.sin(time*2.5)*U*.08,near=P?Math.max(0,Math.min(1,(o.x-P.x-2)/5)):1;
       g.fillStyle='rgba(255,210,58,.3)';circ(g,cx,cy,U*(.62+.08*Math.sin(time*6)));
@@ -690,6 +764,45 @@ function drawObj(o,T){
 }
 // Candy cane pole: grab it as high as you can. The colored bands show what each height is worth.
 const POLE_TOP=4.4;
+// a wafer shelf floating in the air, or a tall cake tower standing on the ground
+function drawShelf(o,T){
+  const x=sx(o.x),y=sy(o.y),w=o.w*U,h=U*.5;
+  if(o.cake){
+    const b=sy(0),lay=U*.85;g.fillStyle=T.block2;g.fillRect(x+U*.12,y,w-U*.24,b-y);g.fillStyle=T.block;g.fillRect(x+U*.2,y,w-U*.4,b-y);
+    g.fillStyle=T.blockTop;for(let yy=y+lay;yy<b-U*.1;yy+=lay)g.fillRect(x+U*.2,yy,w-U*.4,U*.14);
+    g.fillStyle='rgba(255,255,255,.28)';g.fillRect(x+U*.12,y,w-U*.24,b-y);   // paler than real blocks: these can be run past
+  }else{
+    g.fillStyle='#b9793f';rr(g,x,y,w,h,U*.14);g.fill();g.fillStyle='#e2ab6b';rr(g,x+U*.05,y+U*.05,w-U*.1,h-U*.12,U*.1);g.fill();
+    g.strokeStyle='rgba(150,90,40,.55)';g.lineWidth=Math.max(1,U*.04);for(let i=.5;i<o.w;i+=.5){g.beginPath();g.moveTo(x+i*U,y+U*.1);g.lineTo(x+i*U,y+h-U*.1);g.stroke();}
+  }
+  g.fillStyle=T.frost2;g.beginPath();g.moveTo(x-U*.05,y+U*.1);g.lineTo(x-U*.05,y-U*.02);g.lineTo(x+w+U*.05,y-U*.02);g.lineTo(x+w+U*.05,y+U*.1);
+  const n=Math.max(2,Math.round(o.w*1.4)),dw=(w+U*.1)/n;for(let i=n-1;i>=0;i--){const dx=x-U*.05+i*dw;g.quadraticCurveTo(dx+dw/2,y+U*(i%2?.42:.32),dx,y+U*.1);}g.fill();
+  g.fillStyle='#fff';g.fillRect(x+U*.1,y+U*.0,w-U*.2,U*.05);
+}
+// a surprise box: bump it from below and a treat pops out
+function drawBox(o){
+  const used=P&&bit(P.bx,o.k),hop=o.hit?Math.max(0,1-(time-o.hit)*5):0,x=sx(o.x)+U*.03,y=sy(o.y+1)-Math.sin(hop*Math.PI)*U*.35+U*.03,s=U*.94;
+  const a=used?'#e6d3dc':o.big?'#ffc21a':'#ff6fb0',b=used?'#cbb4c0':o.big?'#e09a00':'#e0468c',rib=used?'#f4eaf0':o.big?'#fff3c4':'#fff';
+  g.fillStyle=b;rr(g,x,y,s,s,s*.16);g.fill();g.fillStyle=a;rr(g,x+s*.05,y+s*.05,s*.9,s*.84,s*.13);g.fill();
+  g.fillStyle=rib;g.fillRect(x+s*.42,y+s*.05,s*.16,s*.84);g.fillRect(x+s*.05,y+s*.4,s*.9,s*.15);
+  if(!used){g.fillStyle=o.big?'#ff5fa2':'#ffd84a';circ(g,x+s*.5,y+s*.47,s*.23);star(g,x+s*.5,y+s*.48,s*.17,'#fff');
+    g.fillStyle=rib;for(const k of[-1,1]){g.beginPath();g.ellipse(x+s*.5+k*s*.15,y-s*.03,s*.15,s*.09,k*.5,0,TAU);g.fill();}}
+}
+// Catherine Cottoncandy (Harper's character) floats along and tosses gummy stars
+function drawCatherine(){
+  if(!P||S==='menu')return;
+  for(const o of LV.objs){if(o.t!=='Y')continue;const d=P.x-o.x+6,span=o.w+4;if(d<0||d>span)continue;
+    const inn=Math.min(1,d/4,(span-d)/4),e=inn*inn*(3-2*inn),x=sx(P.x+6.6+Math.sin(time*1.3)*.4),y=sy(Math.min(7.6,camY+GY/U-2.1)+(1-e)*(H/U)+Math.sin(time*2.6)*.2),s=U*2.3;
+    g.save();g.translate(x,y);g.rotate(Math.sin(time*1.7)*.08);
+    g.fillStyle='#d9e8ff';g.beginPath();g.moveTo(-s*.12,s*.1);g.lineTo(s*.12,s*.1);g.lineTo(0,s*.44);g.closePath();g.fill();
+    const puffs=[[-.22,-.1,.2],[.22,-.1,.2],[0,-.24,.24],[-.12,.06,.2],[.12,.06,.2],[-.16,-.32,.14],[.16,-.32,.14]];
+    g.fillStyle='#ff8cc6';for(const[a,b,r]of puffs)circ(g,a*s,(b+.03)*s,r*s);g.fillStyle='#ffb3d9';for(const[a,b,r]of puffs)circ(g,a*s,b*s,r*s);
+    g.fillStyle='#a8d8ff';circ(g,s*.2,-s*.3,s*.1);circ(g,-s*.24,0,s*.08);
+    for(const k of[-1,1]){g.fillStyle='#fff';circ(g,k*s*.1,-s*.08,s*.07);g.fillStyle='#2a0a14';circ(g,k*s*.1-s*.015,-s*.07,s*.04);g.fillStyle='rgba(255,90,140,.5)';circ(g,k*s*.2,0,s*.04);}
+    g.strokeStyle='#2a0a14';g.lineWidth=s*.025;g.lineCap='round';g.beginPath();g.arc(0,s*.0,s*.055,.2,Math.PI-.2);g.stroke();
+    g.restore();
+  }
+}
 function drawFinish(T){
   const x=sx(LV.len+.9),y0=sy(0),h=U*POLE_TOP;if(x<-U*4||x>W+U*4)return;
   const cols=['#5fd3ff','#3cc46a','#ffc21a','#ff8a3a','#ff4f9a'];
@@ -713,6 +826,11 @@ function drawBG(T,cx,cy){
   // clouds
   g.fillStyle='rgba(255,255,255,.7)';
   for(let i=0;i<8;i++){const span=W+U*8,px=((hash(i+3)*span-cx*U*.1)%span+span)%span-U*4,py=H*.08+hash(i+7)*H*.3;circ(g,px,py,U*.6);circ(g,px+U*.6,py-U*.25,U*.7);circ(g,px+U*1.3,py,U*.55);}
+  // candy balloons drifting by, so there is always something up high
+  for(let i=0;i<5;i++){const span=W+U*10,px=((hash(i+21)*span+i*span/5-cx*U*.18-time*U*.12)%span+span)%span-U*5,py=H*(.13+.32*hash(i+31))+Math.sin(time*.8+i*2)*U*.2+cy*U*.1,q=U*(.55+.35*hash(i+41)),c=['#ff6fb0','#ffc21a','#5fd3ff','#9b7bff','#3cc46a'][i];
+    g.globalAlpha=.6;g.strokeStyle='#fff';g.lineWidth=U*.04;g.beginPath();g.moveTo(px-q*.5,py+q*.8);g.lineTo(px-q*.25,py+q*1.6);g.moveTo(px+q*.5,py+q*.8);g.lineTo(px+q*.25,py+q*1.6);g.stroke();
+    g.fillStyle=c;circ(g,px,py,q);g.fillStyle='rgba(255,255,255,.55)';g.beginPath();g.ellipse(px,py,q*.38,q,0,0,TAU);g.fill();
+    g.fillStyle='#c98448';rr(g,px-q*.3,py+q*1.55,q*.6,q*.4,q*.1);g.fill();g.fillStyle='#ff9cc8';circ(g,px-q*.13,py+q*1.52,q*.17);circ(g,px+q*.13,py+q*1.52,q*.17);circ(g,px,py+q*1.4,q*.17);g.globalAlpha=1;}
   // far hills
   const base=sy(0)-(cy*U*.3);
   g.fillStyle=T.hill2;g.beginPath();g.moveTo(0,H);for(let px=0;px<=W+20;px+=20){const wx=px/U+cx*.15;g.lineTo(px,base-U*(3.2+1.2*Math.sin(wx*.35)+.6*Math.sin(wx*.9)));}g.lineTo(W,H);g.fill();
@@ -750,7 +868,9 @@ function draw(){
   // fly ceiling
   if(P&&P.mode==='fly'){const y=sy(P.ceil);if(y>-U){g.fillStyle=T.frost;g.fillRect(0,0,W,y);g.fillStyle=T.frost2;g.fillRect(0,y-U*.15,W,U*.15);}}
   const x0=camX-2,x1=camX+W/U+2;
-  for(const o of LV.objs){if(o.x2<x0)continue;if(o.x>x1)break;drawObj(o,T);}
+  // towers, shelves and puddles first, so treats and bad guys show in front of them
+  for(const pass of[0,1])for(const o of LV.objs){if(o.x2<x0)continue;if(o.x>x1)break;if('wj'.includes(o.t)===!!pass)continue;drawObj(o,T);}
+  drawCatherine();
   drawFinish(T);
   // attempt label at the start
   if(S!=='menu'){const ax=sx(attempt>0?3:3);if(ax>-U*6){g.fillStyle='rgba(255,255,255,.9)';g.font=`700 ${U*.6}px Fredoka,system-ui`;g.textAlign='left';g.textBaseline='middle';g.strokeStyle='rgba(74,20,48,.45)';g.lineWidth=U*.12;const txt='Attempt '+attempt;g.strokeText(txt,ax,sy(4.2));g.fillText(txt,ax,sy(4.2));}}
@@ -790,9 +910,9 @@ function draw(){
 }
 
 // ---------- points ----------
-let ptsShow=0,ptsPop=0,pops=[];
+let starRun=0,starT=-9,ptsShow=0,ptsPop=0,pops=[];
 function countBits(m){let n=0;while(m>0){n+=m%2;m=Math.floor(m/2);}return n;}
-function livePoints(P){return PTS.mint*countBits(P.got)+P.sp+(P.gold?PTS.gold:0);}
+function livePoints(P){return PTS.mint*countBits(P.got)+P.sp+P.ex+(P.gold?PTS.gold:0);}
 function popPoints(n,c,more){pops.push({x:P.x+.5,y:P.y+1.5,s:'+'+n+(more||''),c,big:n>=400?1.5:n>=200?1.2:1,life:n>=400?1.3:.9});ptsPop=1;}
 
 // ---------- flow ----------
@@ -838,7 +958,7 @@ function die(){
 function safeAhead(){
   for(let i=P.i0;i<LV.objs.length;i++){const o=LV.objs[i];if(o.x>P.x+3.5)break;if(o.x2<P.x+.5)continue;
     if(o.t==='b'){if(P.mode==='fly'||(o.y+o.h>P.y+.05&&o.y<P.y+1.5))return false;}
-    else if('smhopeB'.includes(o.t))return false;}
+    else if('smhopeBj'.includes(o.t))return false;}
   return true;
 }
 function respawn(){
@@ -856,7 +976,7 @@ function win(){
     for(let k=0;k<LV.cherries;k++){if(bit(P.got,k)){got++;if(!SV.got[LVi][k])fresh++;SV.got[LVi][k]=true;}}
     save();
   }
-  boardWin(LVi,got,LV.objs.filter(o=>(o.t==='e'||o.t==='B')&&bit(P.sq,o.k)).length,attempt,P.sp,P.pole,P.gold);
+  boardWin(LVi,got,LV.objs.filter(o=>(o.t==='e'||o.t==='B')&&bit(P.sq,o.k)).length,attempt,P.sp,P.pole,P.gold,P.ex);
   setTimeout(()=>{
     $('winTitle').textContent=LV.name+' '+LV.ver+': '+['You did it!','Sweet!','Amazing!'][LVi%3];
     $('winCh').innerHTML='Peppermints: '+MINT.repeat(got)+NOMINT.repeat(LV.cherries-got);
@@ -940,16 +1060,16 @@ function boardUrl(){return window.CD_BOARD_URL||BOARD_URL;}
 // Same formula as in leaderboard/Code.gs. Change both together.
 const PTS={finish:1000,mint:200,squish:50,gold:1000,tries:500,perTry:25};
 function triesBonus(t){return Math.max(0,PTS.tries-PTS.perTry*(t-1));}
-// s = squish points with combos, p = candy cane pole points, g = golden peppermint (runs from before these existed don't have them)
-function runScore(r){return PTS.finish+PTS.mint*r.m+(r.s===undefined?PTS.squish*r.q:r.s)+(r.p||0)+(r.g?PTS.gold:0)+triesBonus(r.t);}
+// s = squish points with combos, p = candy cane pole points, g = golden peppermint, x = gummy stars and surprise boxes (runs from before these existed don't have them)
+function runScore(r){return PTS.finish+PTS.mint*r.m+(r.s===undefined?PTS.squish*r.q:r.s)+(r.p||0)+(r.g?PTS.gold:0)+(r.x||0)+triesBonus(r.t);}
 async function askBoard(body){
   const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),15000);
   try{const r=await fetch(boardUrl(),{method:'POST',body:JSON.stringify(body),signal:ac.signal});return await r.json();}
   catch(e){return {ok:false,why:'offline'};}
   finally{clearTimeout(tm);}
 }
-function boardWin(l,m,q,t,s,p,g){
-  lastRun={l,m,q,t:Math.min(999,t),s,p,g};
+function boardWin(l,m,q,t,s,p,g,x){
+  lastRun={l,m,q,t:Math.min(999,t),s,p,g,x};
   if(!boardUrl()||!BD.name)return;
   const w=BD.wait[l];if(!w||runScore(w)<runScore(lastRun))BD.wait[l]=lastRun;
   saveBoard();syncBoard();
@@ -983,6 +1103,7 @@ function showWinScore(){
   const s=runScore(lastRun),c=champ(lastRun.l),box=$('winSum');box.innerHTML='';
   const line=(a,n,cls)=>{const d=document.createElement('div');d.className=cls||'';const x=document.createElement('span'),y=document.createElement('span');x.textContent=a;y.textContent=pts(n);d.append(x,y);box.appendChild(d);};
   line('Finish line',PTS.finish);line('Peppermints x '+lastRun.m,PTS.mint*lastRun.m);line('Squished bad guys x '+lastRun.q,lastRun.s);
+  line('Stars and boxes',lastRun.x);
   if(lastRun.g)line('Golden peppermint!',PTS.gold);line('Candy cane pole',lastRun.p);
   line(lastRun.t===1?'First try bonus':'Tries bonus ('+lastRun.t+' tries)',triesBonus(lastRun.t));line('Score',s,'tot');
   el.classList.toggle('hidden',!BD.name);if(!BD.name)return;
@@ -1067,9 +1188,13 @@ function frame(now){
     acc+=dt;
     while(acc>=DT){
       acc-=DT;
-      const before=P.got,mode=P.mode,hadWings=P.dj,sqBefore=P.sq,spBefore=P.sp,goldBefore=P.gold;
+      const before=P.got,mode=P.mode,hadWings=P.dj,sqBefore=P.sq,spBefore=P.sp,goldBefore=P.gold,stBefore=P.st,bxBefore=P.bx;
       const r=step(P,hold,LV,0);
       if(P.got!==before){sfx('mint');popPoints(PTS.mint*(countBits(P.got)-countBits(before)),'#fff');for(let i=0;i<12;i++){const a=i/12*TAU;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*4,vy:Math.sin(a)*4,life:.5,max:.5,r:.07,c:'#ff4f6a'});}}
+      if(P.st!==stBefore){starRun=time-starT<1.2?starRun+1:0;starT=time;if(AU.ctx)tone(76+[0,2,4,7,9,12,14,16][Math.min(7,starRun)],AU.ctx.currentTime,.12,'sine',.12);
+        pops.push({x:P.x+.5,y:P.y+1.3,s:'+'+STAR,c:'#fff',big:.75,life:.6});ptsPop=Math.max(ptsPop,.3);for(let i=0;i<6;i++){const a=i/6*TAU;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*3,vy:Math.sin(a)*3,life:.35,max:.35,r:.06,c:'#fff6a0'});}}
+      if(P.bx!==bxBefore){const q=LV.objs.find(o=>o.t==='q'&&bit(P.bx,o.k)&&!bit(bxBefore,o.k));q.hit=time;sfx('mint');sfx('squish');popPoints(q.big?BIGBOX:BOX,q.big?'#ffd23a':'#fff');
+        for(let i=0;i<(q.big?24:12);i++)parts.push({x:q.x+.5,y:q.y+1.2,vx:(Math.random()-.5)*5,vy:4+Math.random()*5,life:.9,max:.9,r:.1,sq:i%2,a:i,c:['#ff5fa2','#ffd84a','#5fd3ff','#3cc46a','#9b5cff'][i%5],grav:1});}
       if(P.gold!==goldBefore){sfx('win');popPoints(PTS.gold,'#ffd23a');for(let i=0;i<26;i++){const a=i/26*TAU;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*6,vy:Math.sin(a)*6,life:.8,max:.8,r:.09,c:i%2?'#ffd23a':'#fff6c9'});}}
       if(P.mode!==mode)sfx('portal');
       if(P.sq!==sqBefore&&LV.bosses.length){const Bs=LV.bosses,d=Bs.filter(b=>bit(P.sq,b.k)).length,j=Bs.findIndex(b=>bit(P.sq,b.k)&&!bit(sqBefore,b.k));if(j>=0){sfx('boss');flash=.35;if(d<Bs.length)bossHop={from:Bs[j],to:Bs[d],t:0};}}
@@ -1100,7 +1225,7 @@ window.addEventListener('resize',resize);
 renderMenu();resize();requestAnimationFrame(frame);syncBoard();
 
 // for testing
-window.CD={GOLD,livePoints,get shown(){return Math.round(ptsShow);},polePts,get lastRun(){return lastRun;},runScore,genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
+window.CD={starY,bit,PARTS,GOLD,livePoints,get shown(){return Math.round(ptsShow);},polePts,get lastRun(){return lastRun;},runScore,genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
 </script>
 </body>
 </html>
