@@ -128,6 +128,12 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .mix input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
 .pop{position:absolute;width:12px;height:12px;border-radius:50%;pointer-events:none;animation:pop .6s ease-out forwards}
 @keyframes pop{from{transform:translate(0,0) scale(1);opacity:1}to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+#saver{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(59,20,80,.45);padding:16px;z-index:5}
+#saver .card{background:#fff3d6;border-radius:26px;padding:16px;max-width:520px;width:100%;text-align:center;box-shadow:0 8px 0 rgba(0,0,0,.15)}
+#shot{width:100%;max-height:60vh;object-fit:contain;border-radius:18px;background:#fff;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+#saver p{margin:12px 0;font-size:18px}
+#saver .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+@media (max-width:430px){#top .tb{min-width:0;padding:0 9px;font-size:14px}#top h2{visibility:hidden}}
 #yay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(59,20,80,.35);font-size:48px;font-weight:700;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.25);text-align:center;padding:20px}
 </style>
 <section id="studio" class="hidden">
@@ -136,6 +142,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
     <button class="tb" id="undo">Undo</button>
     <h2 id="title"></h2>
     <button class="tb" id="clear">Clear</button>
+    <button class="tb" id="save" aria-label="Save to Photos">📸 Save</button>
     <button class="tb done" id="done">Done!</button>
   </div>
   <div id="canvasWrap"><svg id="pic" viewBox="0 0 400 400"></svg></div>
@@ -146,6 +153,13 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   <div id="palette"></div>
 </section>
 <div id="yay" class="hidden"></div>
+<div id="saver" class="hidden">
+  <div class="card">
+    <img id="shot" alt="Your picture">
+    <p id="saveHint">Tap the button, then pick <b>Save Image</b>.</p>
+    <div class="row"><button class="tb" id="saveCancel">Back</button><button class="tb done" id="saveGo">📸 Save to Photos</button></div>
+  </div>
+</div>
 
 <script>
 {
@@ -416,6 +430,36 @@ $('clear').addEventListener('click',()=>{
   delete saved[cur.id];delete draws[cur.id];save();hist=[];$('pic').innerHTML=svgFor(cur,null,null);curR=rid;$('clear').textContent='Clear';
 });
 $('back').addEventListener('click',home);
+/* save to Photos: draw the picture onto a canvas (lines multiplied on top, like on screen), then use the share sheet */
+let shotFile=null;
+function svgImg(inner){return new Promise((ok,bad)=>{
+  const defs=new XMLSerializer().serializeToString(document.querySelector('svg defs'));
+  const src=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="1200" height="1200">${defs}${inner}</svg>`;
+  const url=URL.createObjectURL(new Blob([src],{type:'image/svg+xml'}));const im=new Image();
+  im.onload=()=>{URL.revokeObjectURL(url);ok(im);};im.onerror=bad;im.src=url;});}
+async function makeShot(){
+  const ser=new XMLSerializer(),kids=[...$('pic').children];
+  const lines=kids.pop().cloneNode(true);lines.removeAttribute('style');
+  const a=await svgImg(kids.map(k=>ser.serializeToString(k)).join('')),b=await svgImg(ser.serializeToString(lines));
+  const c=document.createElement('canvas');c.width=c.height=1200;const x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,1200,1200);x.drawImage(a,0,0);x.globalCompositeOperation='multiply';x.drawImage(b,0,0);
+  return new Promise(ok=>c.toBlob(ok,'image/png'));
+}
+$('save').addEventListener('click',async()=>{
+  try{
+    const blob=await makeShot();
+    shotFile=new File([blob],`${cur.name.replace(/[^a-z0-9]+/gi,'-')}.png`,{type:'image/png'});
+    $('shot').src=URL.createObjectURL(blob);
+    const canShare=!!(navigator.canShare&&navigator.canShare({files:[shotFile]}));
+    $('saveGo').classList.toggle('hidden',!canShare);
+    $('saveHint').innerHTML=canShare?'Tap the button, then pick <b>Save Image</b>.':'Press and hold the picture, then tap <b>Save to Photos</b>.';
+    $('saver').classList.remove('hidden');
+  }catch(err){console.error(err);}
+});
+$('saveGo').addEventListener('click',async()=>{
+  try{await navigator.share({files:[shotFile]});$('saver').classList.add('hidden');}catch(err){/* she closed the share sheet */}
+});
+$('saveCancel').addEventListener('click',()=>$('saver').classList.add('hidden'));
 $('done').addEventListener('click',()=>{
   const y=$('yay');y.textContent=['Beautiful!','So colorful!','Masterpiece!','Wow, Harper!'][Math.floor(Math.random()*4)];y.classList.remove('hidden');
   const r=$('pic').getBoundingClientRect();for(let k=0;k<5;k++)setTimeout(()=>burst(r.left+Math.random()*r.width,r.top+Math.random()*r.height),k*120);
