@@ -109,6 +109,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 #tools{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;padding:4px 10px 0}
 .tool{min-height:46px;border:0;border-radius:14px;background:#fff;box-shadow:0 3px 0 #f0d9a8;font-size:20px;padding:0 10px;display:flex;align-items:center;gap:4px}
 .tool b{font-size:14px}
+@media (max-width:430px){#tools{gap:4px;padding:4px 4px 0}.tool{padding:0 6px;font-size:16px;gap:2px}.tool b{font-size:12px}}
 .tool.on{background:#ffd43b;box-shadow:0 0 0 3px var(--ink)}
 #sizes{display:flex;gap:6px;margin-left:6px}
 .size{width:46px;height:46px;border:0;border-radius:50%;background:#fff;box-shadow:0 3px 0 #f0d9a8;display:flex;align-items:center;justify-content:center;padding:0}
@@ -139,7 +140,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   </div>
   <div id="canvasWrap"><svg id="pic" viewBox="0 0 400 400"></svg></div>
   <div id="tools">
-    <button class="tool" data-t="fill">🪣<b>Fill</b></button><button class="tool" data-t="pencil">✏️<b>Pencil</b></button><button class="tool" data-t="brush">🖌️<b>Brush</b></button><button class="tool" data-t="eraser">🧽<b>Eraser</b></button>
+    <button class="tool" data-t="fill">🪣<b>Fill</b></button><button class="tool" data-t="pencil">✏️<b>Pencil</b></button><button class="tool" data-t="brush">🖌️<b>Brush</b></button><button class="tool" data-t="spray">💨<b>Spray</b></button><button class="tool" data-t="eraser">🧽<b>Eraser</b></button>
     <span id="sizes"><button class="size" data-s="0" aria-label="small"><i></i></button><button class="size" data-s="1" aria-label="medium"><i></i></button><button class="size" data-s="2" aria-label="big"><i></i></button><button id="inlines" aria-pressed="false">🖍️<b>In the lines</b></button></span>
   </div>
   <div id="palette"></div>
@@ -295,7 +296,7 @@ const COLORS=['#c92a2a','#ff4d6d','#ff8787','#e64980','#f783ac','#ff8fab','#ffc9
  '#5f3dc4','#7950f2','#ae3ec9','#b197fc','#e599f7','#eebefa',
  '#5c3317','#b5651d','#d9a066','#f1d3b3','#868e96','#ced4da','#2b1a33','#ffffff'];
 const FANCY=['rainbow','rainbowstripes','sparkle','gold','galaxy','stars','hearts','sprinkles','peppermint','stripes','dots','snow','mintchip','sunset','ocean'].map(k=>`url(#${k})`);
-const SIZES={pencil:[3,6,10],brush:[14,26,42]};
+const SIZES={pencil:[3,6,10],brush:[14,26,42],spray:[16,30,48]};
 const store={get(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let saved=store.get('ccs_pics')||{},draws=store.get('ccs_draw')||{},mine=store.get('ccs_mine')||[],inLines=!!store.get('ccs_inlines');
 let rid=0,curR=0;
@@ -367,6 +368,11 @@ $('pic').addEventListener('click',e=>{
 });
 
 /* pencil, brush and eraser */
+function ptXY(e){const m=$('pic').getScreenCTM().inverse();const p=$('pic').createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(m);}
+/* spray paint: lots of tiny round dots scattered around the finger, more the longer she holds */
+function sprayDots(k){if(!live||!live.spray)return;const r=live.spray,c=live.at;let d='';
+  for(let i=0;i<k;i++){const a=Math.random()*6.283,q=r*Math.sqrt(Math.random());d+=`M${Math.round(c.x+Math.cos(a)*q)} ${Math.round(c.y+Math.sin(a)*q)}l.1 0`;}
+  live.st[2]+=d;live.el.setAttribute('d',live.st[2]);}
 function pt(e){const m=$('pic').getScreenCTM().inverse();const p=$('pic').createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(m);return Math.round(q.x*10)/10+' '+Math.round(q.y*10)/10;}
 let live=null;
 function eraseAt(e,tapFill){
@@ -379,18 +385,21 @@ $('pic').addEventListener('pointerdown',e=>{
   if(tool==='fill')return;
   e.preventDefault();$('pic').setPointerCapture&&$('pic').setPointerCapture(e.pointerId);
   if(tool==='eraser'){live={erase:true};eraseAt(e,true);return;}
-  const w=SIZES[tool][size],p=pt(e);
+  const w=tool==='spray'?[3.5,4.5,5.5][size]:SIZES[tool][size],p=pt(e);
   live={st:[color,w,`M${p}l0.1 0`],el:null};
+  if(tool==='spray'){live.spray=SIZES.spray[size];live.at=ptXY(e);live.timer=setInterval(()=>sprayDots(Math.round(live.spray/2.5)),35);}
   if(inLines){cur.draw();const t=document.elementFromPoint(e.clientX,e.clientY);const f=t&&t.closest('#art .f');if(f){live.st[3]=+f.dataset.i;ensureMask(live.st[3]);}}
   $('ink').insertAdjacentHTML('beforeend',strokeSvg(live.st,curR));live.el=$('ink').lastElementChild;
 });
 $('pic').addEventListener('pointermove',e=>{
   if(!live)return;
   if(live.erase){eraseAt(e,false);return;}
+  if(live.spray){live.at=ptXY(e);sprayDots(Math.round(live.spray/3));return;}
   live.st[2]+=`L${pt(e)}`;live.el.setAttribute('d',live.st[2]);
 });
 function endStroke(){
   if(!live)return;
+  clearInterval(live.timer);
   if(!live.erase){(draws[cur.id]=draws[cur.id]||[]).push(live.st);hist.push(['stroke']);save();}
   live=null;
 }
