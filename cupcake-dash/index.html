@@ -61,6 +61,9 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
 #turn{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(255,255,255,.85);border-radius:14px;padding:6px 12px;font-size:15px;color:#8a4a68;pointer-events:none;white-space:nowrap}
 #hero{width:120px;height:120px;display:block;margin:4px auto 0}
 .big{font-size:22px;font-weight:700;margin:4px 0 10px}
+#winSum{width:min(100%,330px);margin:4px auto 10px;font-size:16px;font-weight:500}
+#winSum div{display:flex;justify-content:space-between;padding:2px 10px}
+#winSum .tot{font-weight:700;font-size:22px;color:#e8336f;border-top:3px dotted #ffb3d4;margin-top:4px;padding-top:4px}
 .brow{display:flex;align-items:center;gap:10px;background:#ffe1ee;border-radius:16px;padding:8px 12px;margin:6px 0;font-weight:700;font-size:18px;text-align:left}
 .brow .rk{width:34px;text-align:center;font-size:22px}
 .brow .who{flex:1;line-height:1.15}
@@ -72,7 +75,7 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
 .names button.taken{background:#eafff4}
 .names small{display:block;font-size:12px;color:#8a4a68}
 #codeIn{font:700 24px Fredoka,system-ui;width:min(100%,300px);text-align:center;padding:10px;border:4px solid #ffb3d4;border-radius:18px;color:var(--ink);background:#fff;margin:6px auto 10px;display:block;-webkit-user-select:text;user-select:text;touch-action:auto}
-@media (max-height:520px){h1{font-size:30px}#hero{display:none}.lv{min-height:86px;padding:5px 4px}.lv .nm{font-size:15px}.levels{gap:7px;margin:8px 0}.card{padding:10px 12px}}
+@media (max-height:520px){#winHero{display:none!important}#winSum{font-size:14px;margin-bottom:4px}#winSum div{padding:0 10px}h1{font-size:30px}#hero{display:none}.lv{min-height:86px;padding:5px 4px}.lv .nm{font-size:15px}.levels{gap:7px;margin:8px 0}.card{padding:10px 12px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <script src="../christmas.js" defer></script>
@@ -149,6 +152,7 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
     <canvas id="winHero" width="200" height="200" style="width:100px;height:100px;display:block;margin:0 auto"></canvas>
     <div class="big" id="winCh"></div>
     <p id="winMsg"></p>
+    <div id="winSum" class="hidden"></div>
     <p id="winScore" class="hidden"></p>
     <div class="row">
       <button class="go green" id="nextBtn">Next level</button>
@@ -723,12 +727,28 @@ function draw(){
     g.fillStyle='rgba(255,255,255,.75)';rr(g,bx,by,bw,16,8);g.fill();
     const pr=Math.min(1,P.x/LV.len);g.fillStyle='#2f9e44';rr(g,bx+3,by+3,Math.max(10,(bw-6)*pr),10,5);g.fill();
     g.fillStyle='#4a1430';g.font='700 16px Fredoka,system-ui';g.textAlign='left';g.textBaseline='middle';g.fillText(Math.floor(pr*100)+'%',bx+bw+8,by+8);
+    // points this run: the same ones the leaderboard counts (finish and few-tries points land at the end)
+    const goal=S==='win'&&lastRun?runScore(lastRun):livePoints(P);
+    ptsShow=goal<ptsShow?goal:Math.min(goal,ptsShow+Math.max(2,(goal-ptsShow)*.12));
+    const fs=Math.round(Math.max(24,Math.min(36,W*.045))*(1+ptsPop*.35)),label=pts(Math.round(ptsShow));
+    g.font=`700 ${fs}px Fredoka,system-ui`;g.textAlign='center';g.textBaseline='top';g.lineJoin='round';g.lineWidth=6;g.strokeStyle='rgba(74,20,48,.75)';g.fillStyle='#ffe066';
+    g.strokeText(label,W/2,by+24);g.fillText(label,W/2,by+24);
+    g.font='700 16px Fredoka,system-ui';g.fillStyle='#4a1430';
+    g.textBaseline='middle';
     // peppermints this run
     for(let k=0;k<LV.cherries;k++){const has=bit(P.got,k)||(SV.got[LVi]&&SV.got[LVi][k]);g.globalAlpha=bit(P.got,k)?1:has?.55:.25;drawMint(g,bx-14-k*22,by+9,8);}
     g.globalAlpha=1;
   }
+  for(const q of pops){g.globalAlpha=Math.min(1,q.life*2);g.font=`700 ${Math.round(U*.55)}px Fredoka,system-ui`;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=5;g.strokeStyle='rgba(74,20,48,.8)';g.fillStyle=q.c;g.strokeText(q.s,sx(q.x),sy(q.y));g.fillText(q.s,sx(q.x),sy(q.y));}
+  g.globalAlpha=1;
   if(flash>0){g.fillStyle=`rgba(255,255,255,${flash})`;g.fillRect(0,0,W,H);}
 }
+
+// ---------- points ----------
+let ptsShow=0,ptsPop=0,pops=[];
+function countBits(m){let n=0;while(m>0){n+=m%2;m=Math.floor(m/2);}return n;}
+function livePoints(P){return PTS.mint*countBits(P.got)+PTS.squish*countBits(P.sq);}
+function popPoints(n,c){pops.push({x:P.x+.5,y:P.y+1.5,s:'+'+n,c,life:.9});ptsPop=1;}
 
 // ---------- flow ----------
 function resize(){
@@ -748,7 +768,7 @@ function camUpdate(dt,snap){
   camX=tx;camY=snap?ty:camY+(ty-camY)*Math.min(1,dt*5);
 }
 function startLevel(i){
-  audioInit();LVi=i;LV=LEVELS[i];attempt=1;cps=[];newGot=0;bossCp=null;bossHop=null;
+  audioInit();LVi=i;LV=LEVELS[i];attempt=1;cps=[];newGot=0;ptsShow=0;pops=[];bossCp=null;bossHop=null;
   hide('menu');hide('winScr');hide('pauseScr');$('pauseBtn').classList.remove('hidden');
   beginAttempt(false);resize();
 }
@@ -850,7 +870,9 @@ try{const s=JSON.parse(localStorage.getItem(BOARD_KEY)||'null');if(s)BD=Object.a
 function saveBoard(){try{localStorage.setItem(BOARD_KEY,JSON.stringify(BD));}catch(e){}}
 function boardUrl(){return window.CD_BOARD_URL||BOARD_URL;}
 // Same formula as in leaderboard/Code.gs. Change both together.
-function runScore(r){return 1000+200*r.m+50*r.q+Math.max(0,500-25*(r.t-1));}
+const PTS={finish:1000,mint:200,squish:50,tries:500,perTry:25};
+function triesBonus(t){return Math.max(0,PTS.tries-PTS.perTry*(t-1));}
+function runScore(r){return PTS.finish+PTS.mint*r.m+PTS.squish*r.q+triesBonus(r.t);}
 async function askBoard(body){
   const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),15000);
   try{const r=await fetch(boardUrl(),{method:'POST',body:JSON.stringify(body),signal:ac.signal});return await r.json();}
@@ -858,9 +880,8 @@ async function askBoard(body){
   finally{clearTimeout(tm);}
 }
 function boardWin(l,m,q,t){
-  if(!boardUrl())return;
   lastRun={l,m,q,t:Math.min(999,t)};
-  if(!BD.name)return;
+  if(!boardUrl()||!BD.name)return;
   const w=BD.wait[l];if(!w||runScore(w)<runScore(lastRun))BD.wait[l]=lastRun;
   saveBoard();syncBoard();
 }
@@ -888,10 +909,14 @@ function allScores(){
 function champ(l){let top=0,who=[];for(const[n,k,s]of allScores())if(k===l){if(s>top){top=s;who=[n];}else if(s===top)who.push(n);}return {top,who};}
 const pts=n=>n.toLocaleString('en-US');
 function showWinScore(){
-  const el=$('winScore');el.classList.toggle('hidden',!lastRun||!BD.name);
-  if(!lastRun||!BD.name)return;
-  const s=runScore(lastRun),c=champ(lastRun.l);
-  el.textContent='Score: '+pts(s)+'. '+(!c.top||c.who.includes(BD.name)?(c.who.length>1?'You are tied for the top score here!':'You have the top score here!'):'Top score here: '+c.who.join(' and ')+', '+pts(c.top));
+  const el=$('winScore');el.classList.toggle('hidden',!lastRun);$('winSum').classList.toggle('hidden',!lastRun);
+  if(!lastRun)return;
+  const s=runScore(lastRun),c=champ(lastRun.l),box=$('winSum');box.innerHTML='';
+  const line=(a,n,cls)=>{const d=document.createElement('div');d.className=cls||'';const x=document.createElement('span'),y=document.createElement('span');x.textContent=a;y.textContent=pts(n);d.append(x,y);box.appendChild(d);};
+  line('Finish line',PTS.finish);line('Peppermints x '+lastRun.m,PTS.mint*lastRun.m);line('Squished bad guys x '+lastRun.q,PTS.squish*lastRun.q);
+  line(lastRun.t===1?'First try bonus':'Tries bonus ('+lastRun.t+' tries)',triesBonus(lastRun.t));line('Score',s,'tot');
+  el.classList.toggle('hidden',!BD.name);if(!BD.name)return;
+  el.textContent=(!c.top||c.who.includes(BD.name)?(c.who.length>1?'You are tied for the top score here!':'You have the top score here!'):'Top score here: '+c.who.join(' and ')+', '+pts(c.top));
 }
 function renderBoard(res){
   const inCode=!BD.code,inName=!inCode&&!BD.name;
@@ -974,11 +999,11 @@ function frame(now){
       acc-=DT;
       const before=P.got,mode=P.mode,hadWings=P.dj,sqBefore=P.sq;
       const r=step(P,hold,LV,0);
-      if(P.got!==before){sfx('mint');for(let i=0;i<12;i++){const a=i/12*TAU;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*4,vy:Math.sin(a)*4,life:.5,max:.5,r:.07,c:'#ff4f6a'});}}
+      if(P.got!==before){sfx('mint');popPoints(PTS.mint*(countBits(P.got)-countBits(before)),'#fff');for(let i=0;i<12;i++){const a=i/12*TAU;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*4,vy:Math.sin(a)*4,life:.5,max:.5,r:.07,c:'#ff4f6a'});}}
       if(P.mode!==mode)sfx('portal');
       if(P.sq!==sqBefore&&LV.bosses.length){const Bs=LV.bosses,d=Bs.filter(b=>bit(P.sq,b.k)).length,j=Bs.findIndex(b=>bit(P.sq,b.k)&&!bit(sqBefore,b.k));if(j>=0){sfx('boss');flash=.35;if(d<Bs.length)bossHop={from:Bs[j],to:Bs[d],t:0};}}
       if(LV.bossX&&!bossCp&&P.x>=LV.bossX&&P.ground){bossCp=Object.assign({},P);}
-      if(P.sq!==sqBefore){sfx('squish');for(let i=0;i<14;i++){const a=Math.random()*Math.PI;parts.push({x:P.x+.5,y:P.y,vx:Math.cos(a)*4,vy:Math.sin(a)*3,life:.5,max:.5,r:.07,sq:true,a:i,c:['#fff','#ffd84a','#ff5fa2'][i%3],grav:.6});}}
+      if(P.sq!==sqBefore){sfx('squish');popPoints(PTS.squish*(countBits(P.sq)-countBits(sqBefore)),'#ffe066');for(let i=0;i<14;i++){const a=Math.random()*Math.PI;parts.push({x:P.x+.5,y:P.y,vx:Math.cos(a)*4,vy:Math.sin(a)*3,life:.5,max:.5,r:.07,sq:true,a:i,c:['#fff','#ffd84a','#ff5fa2'][i%3],grav:.6});}}
       if(P.djFx){P.djFx=0;sfx('dj');for(let i=0;i<10;i++){const a=Math.PI*(.2+.6*Math.random())+Math.PI;parts.push({x:P.x+.5,y:P.y+.1,vx:Math.cos(a)*3,vy:Math.sin(a)*3,life:.4,max:.4,r:.07,c:['#fff','#9fdcff','#ffd84a'][i%3]});}}
       if(P.dj&&!hadWings){sfx('portal');}
       if(P.mode==='run'){if(!P.ground)P.rot+=TAU*1.9*DT;else{const tg=Math.round(P.rot/TAU)*TAU;P.rot+=(tg-P.rot)*Math.min(1,DT*25);}}
@@ -993,6 +1018,7 @@ function frame(now){
   else if(S==='win'){P.x+=SPD*dt;P.rot*=.9;}
   else if(S==='menu'){menuT+=dt;camX=menuT*3;camY=0;}
   for(const p of parts){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.grav)p.vy-=18*p.grav*dt;if(p.sq)p.a+=dt*6;}
+  for(const q of pops){q.life-=dt;q.y+=dt*1.4;}pops=pops.filter(q=>q.life>0);if(ptsPop>0)ptsPop=Math.max(0,ptsPop-dt*4);
   parts=parts.filter(p=>p.life>0);if(parts.length>400)parts.splice(0,parts.length-400);
   if(flash>0)flash-=dt*3;
   if(bossHop){bossHop.t+=dt;if(bossHop.t>.7)bossHop=null;}
@@ -1003,7 +1029,7 @@ window.addEventListener('resize',resize);
 resize();renderMenu();requestAnimationFrame(frame);syncBoard();
 
 // for testing
-window.CD={genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
+window.CD={livePoints,get shown(){return Math.round(ptsShow);},get lastRun(){return lastRun;},runScore,genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
 </script>
 </body>
 </html>
