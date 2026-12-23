@@ -49,6 +49,10 @@ p{margin:0 0 10px;font-size:16px;line-height:1.35}
 .vb small{font-size:12px;line-height:1.2;color:#7a3a58;white-space:nowrap}
 .vb.done{background:#2f9e44;color:#fff}
 .vb.done small{color:#fff}
+.vb.hot{background:#e8431f;color:#fff}
+.vb.hot small{color:#fff}
+#spicyBtn{grid-column:1/-1}
+button.go.soft.hotOn{background:#e8431f;color:#fff;box-shadow:0 5px 0 #9c2608}
 .vb.next{box-shadow:0 0 0 3px #ffc21a,0 5px 0 2px #c48a00}
 .mrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .mrow button.go{margin:0;padding:8px 6px;font-size:18px;min-height:50px}
@@ -106,6 +110,7 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
       <button class="go soft" id="looksBtn">Cupcakes</button>
     </div>
     <div class="levels" id="levels"></div>
+    <div class="mrow"><button class="go soft sm" id="spicyBtn">Super Spicy: off</button></div>
     <div class="mrow">
       <button class="go soft sm" id="practiceBtn">Checkpoints: on</button>
       <button class="go soft sm" id="soundBtn">Music: on</button>
@@ -446,6 +451,22 @@ LEVELS.forEach((L,li)=>{
   for(const o of N){o.x2=o.x+o.w;O.push(o);}
   O.sort((a,b)=>a.x-b.x);
 });
+// ---------- Super Spicy: the same 18 levels, run faster and with more bad guys ----------
+// Only time speeds up, so every jump covers the same ground as in the normal levels. The normal levels are never changed.
+const SPICY=1.25;
+const HOTSKIP={2:[2],5:[4],8:[6],10:[2,4],11:[0,2,6],12:[6],15:[6]}; // spots the level checker found too tight
+const HOT=LEVELS.map((L,li)=>{
+  const objs=L.objs.map(o=>({...o})),iv=[],open=[];let fx=null,end=16,k=L.enemies;
+  for(const o of objs){if(o.t==='F')fx=o.x;else if(o.t==='R')iv.push([fx-3,o.x+3]);else if(o.t==='A')iv.push([o.x-8,L.len]);else if(o.t==='X')iv.push([o.x-2,o.x+11]);else if(o.y<ROOM&&!'cGdnYwq'.includes(o.t))iv.push([o.x,o.x2]);}
+  // more bad guys on open ground, about one every 15 steps (Gum Bubbles hop, so they get more room)
+  iv.sort((a,b)=>a[0]-b[0]);const need=L.theme===5?13:9;
+  for(const[a,b]of iv){const n=Math.floor((a-end)/15)||(a-end>=need?1:0),w=(a-end)/n;for(let i=0;i<n;i++)open.push([end+i*w,end+(i+1)*w]);end=Math.max(end,b);}
+  const n=Math.min(7,open.length);
+  for(let i=0;i<n;i++){if((HOTSKIP[li]||[]).includes(i))continue;const[a,b]=open[Math.round(i*(open.length-1)/Math.max(1,n-1))],R=L.theme===5?1:Math.min(3,Math.floor((b-a-7)/2)+1);
+    objs.push({t:'e',x:(a+b-R-1)/2,y:0,w:R+1,x2:(a+b+R+1)/2,r:R,k:k++,hot:1});}
+  objs.sort((a,b)=>a.x-b.x);
+  return {...L,objs,enemies:k,bosses:objs.filter(o=>o.t==='B')};
+});
 const STARTIME=6,SAFETIME=1.6; // seconds of sugar star, and of blinking after a giant cupcake shrinks
 const STAR=20,BOX=100,BIGBOX=300; // points
 // how high a gummy star is right now: the ones Catherine tosses fall as the cupcake gets closer
@@ -497,6 +518,7 @@ const LOOKS=[
 const SAVE_KEY='cd_save';
 let SV={best:[0,0,0,0,0,0],got:[[],[],[],[],[],[]],gold:[],look:'kim',music:true,cpOn:true};
 try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(s)SV=Object.assign(SV,s);}catch(e){}
+if(!Array.isArray(SV.hot))SV.hot=[]; // levels finished in Super Spicy
 while(SV.best.length<18)SV.best.push(0);while(SV.got.length<18)SV.got.push([]);
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(SV));}catch(e){}}
 function totalCherries(){let n=0;for(const a of SV.got)for(const v of a)if(v)n++;return n;}
@@ -637,7 +659,7 @@ function musicStart(n){
 }
 function musicStop(){if(AU.timer)clearInterval(AU.timer);AU.timer=null;}
 function musicTick(){
-  const sg=SONGS[AU.song],sp=60/sg.bpm/4;
+  const sg=SONGS[AU.song],sp=60/sg.bpm/4/(SV.spicy?1.15:1);
   // if the iPad paused the sound for a while, skip ahead instead of playing every missed note at once
   if(AU.next<AU.ctx.currentTime-.2)AU.next=AU.ctx.currentTime+.05;
   while(AU.next<AU.ctx.currentTime+.12){
@@ -976,7 +998,7 @@ function draw(){
   drawCatherine();
   drawFinish(T);
   // attempt label at the start
-  if(S!=='menu'){const ax=sx(attempt>0?3:3);if(ax>-U*6){g.fillStyle='rgba(255,255,255,.9)';g.font=`700 ${U*.6}px Fredoka,system-ui`;g.textAlign='left';g.textBaseline='middle';g.strokeStyle='rgba(74,20,48,.45)';g.lineWidth=U*.12;const txt='Attempt '+attempt;g.strokeText(txt,ax,sy(4.2));g.fillText(txt,ax,sy(4.2));}}
+  if(S!=='menu'){const ax=sx(attempt>0?3:3);if(ax>-U*6){g.fillStyle='rgba(255,255,255,.9)';g.font=`700 ${U*.6}px Fredoka,system-ui`;g.textAlign='left';g.textBaseline='middle';g.strokeStyle='rgba(74,20,48,.45)';g.lineWidth=U*.12;const txt=(SV.spicy?'Super Spicy! ':'')+'Attempt '+attempt;g.strokeText(txt,ax,sy(4.2));g.fillText(txt,ax,sy(4.2));}}
   // checkpoints
   if(practice&&S!=='menu')for(const cp of cps){const cx=sx(cp.x+.5),cy=sy(cp.y+.5);if(cx<-U||cx>W+U)continue;g.save();g.translate(cx,cy);g.rotate(Math.PI/4);g.fillStyle='rgba(60,196,106,.85)';g.fillRect(-U*.18,-U*.18,U*.36,U*.36);g.restore();}
   // player
@@ -1055,7 +1077,7 @@ function camUpdate(dt,snap){
   camX=tx;camY=snap?ty:camY+(ty-camY)*Math.min(1,dt*5);
 }
 function startLevel(i){
-  audioInit();LVi=i;LV=LEVELS[i];attempt=1;cps=[];newGot=0;ptsShow=0;pops=[];bossCp=null;bossHop=null;bigNow=1;warpFx=0;
+  audioInit();LVi=i;LV=(SV.spicy?HOT:LEVELS)[i];attempt=1;cps=[];newGot=0;ptsShow=0;pops=[];bossCp=null;bossHop=null;bigNow=1;warpFx=0;
   hide('menu');hide('winScr');hide('pauseScr');$('pauseBtn').classList.remove('hidden');
   beginAttempt(false);resize();
 }
@@ -1069,7 +1091,7 @@ function die(){
   const L=LOOKS.find(l=>l.id===SV.look)||LOOKS[0];
   for(let i=0;i<34;i++){const a=Math.random()*TAU,sp=2+Math.random()*7;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp+3,life:.9,max:.9,r:.06+Math.random()*.1,sq:i%2===0,a:Math.random()*3,c:i%3===0?L.fro:L.spr[i%L.spr.length],grav:1});}
   if(!practice)musicStop();
-  {const pc=Math.floor(Math.min(1,P.x/LV.len)*100);if(pc>SV.best[LVi]){SV.best[LVi]=pc;save();}}
+  {const pc=Math.floor(Math.min(1,P.x/LV.len)*100);if(!SV.spicy&&pc>SV.best[LVi]){SV.best[LVi]=pc;save();}}
 }
 // A checkpoint only goes where nothing tricky is right ahead, so she never comes back just before a spike.
 function safeAhead(){
@@ -1090,13 +1112,13 @@ function win(){
   for(let i=0;i<80;i++){parts.push({x:P.x-3+Math.random()*6,y:P.y+3+Math.random()*3,vx:(Math.random()-.5)*6,vy:Math.random()*6,life:1.6,max:1.6,r:.08+Math.random()*.08,sq:true,a:Math.random()*3,c:['#ff5fa2','#ffd84a','#5fd3ff','#3cc46a','#9b5cff'][i%5],grav:.4});}
   let got=0,fresh=0;
   {
-    SV.best[LVi]=100;if(P.gold)SV.gold[LVi]=true;SV.got[LVi]=SV.got[LVi]||[];
+    SV.best[LVi]=100;if(SV.spicy)SV.hot[LVi]=true;if(P.gold)SV.gold[LVi]=true;SV.got[LVi]=SV.got[LVi]||[];
     for(let k=0;k<LV.cherries;k++){if(bit(P.got,k)){got++;if(!SV.got[LVi][k])fresh++;SV.got[LVi][k]=true;}}
     save();
   }
   boardWin(LVi,got,LV.objs.filter(o=>(o.t==='e'||o.t==='B')&&bit(P.sq,o.k)).length,attempt,P.sp,P.pole,P.gold,P.ex);
   setTimeout(()=>{
-    $('winTitle').textContent=LV.name+' '+LV.ver+': '+['You did it!','Sweet!','Amazing!'][LVi%3];
+    $('winTitle').textContent=(SV.spicy?'Spicy ':'')+LV.name+' '+LV.ver+': '+['You did it!','Sweet!','Amazing!'][LVi%3];
     $('winCh').innerHTML='Peppermints: '+MINT.repeat(got)+NOMINT.repeat(LV.cherries-got);
     const unlocked=LOOKS.filter(l=>l.need>0&&l.need<=totalCherries()&&l.need>totalCherries()-fresh);
     $('winMsg').textContent=LV.bosses.length&&LV.bosses.every(b=>bit(P.sq,b.k))?LV.bossName+' is your friend now! 💚'+(unlocked.length?' And a new cupcake!':''):unlocked.length?'New cupcake unlocked: '+unlocked.map(l=>l.name).join(' and ')+'!':(attempt===1?'First try! Wow!':'It took '+attempt+' tries. Great job!');
@@ -1114,7 +1136,7 @@ function hide(id){$(id).classList.add('hidden');}
 const LVCOL=['#ffc1dc','#bfeee0','#d9c8ff','#cdeeff','#f6d8b8','#ffd0ef'];
 const MINT='<span class="pm"></span>',NOMINT='<span class="pm no"></span>';
 // the next level she hasn't finished yet: version 1 of every world first, then 2, then 3
-function upNext(){const i=SV.best.slice(0,LEVELS.length).findIndex(b=>b<100);return i<0?0:i;}
+function upNext(){if(SV.spicy){for(let i=0;i<LEVELS.length;i++)if(!SV.hot[i])return i;return 0;}const i=SV.best.slice(0,LEVELS.length).findIndex(b=>b<100);return i<0?0:i;}
 // a little picture of the world with its bad guy
 function drawWorld(cv,w){
   const T=THEMES[w],r=Math.min(2,window.devicePixelRatio||1),cw=cv.clientWidth||170,ch=cv.clientHeight||58,c=cv.getContext('2d');
@@ -1129,24 +1151,25 @@ function drawWorld(cv,w){
 }
 function renderMenu(){
   const box=$('levels'),nx=upNext(),N=LEVELS[nx];box.innerHTML='';
-  $('playBtn').innerHTML='Play!<small>'+N.name+' '+N.ver+'</small>';$('playBtn').onclick=()=>startLevel(nx);
+  $('playBtn').innerHTML=(SV.spicy?'Play Super Spicy!':'Play!')+'<small>'+N.name+' '+N.ver+'</small>';$('playBtn').onclick=()=>startLevel(nx);
   for(let w=0;w<WORLD_COUNT;w++){
     const L=LEVELS[w],card=document.createElement('div');card.className='lv';card.style.background=LVCOL[w];
     card.innerHTML=`<canvas></canvas><span class="nm">${L.name}</span><span class="en">${ENEMY_NAMES[w]}</span>`;
     const row=document.createElement('div');row.className='vrow';
     for(let v=1;v<=3;v++){
       const i=w+WORLD_COUNT*(v-1),got=SV.got[i]||[],n=got.filter(Boolean).length,b=document.createElement('button');
-      b.className='vb'+(SV.best[i]===100?' done':'')+(i===nx?' next':'');
-      b.innerHTML=`<b>${v}</b><small>${SV.best[i]===100?(SV.gold[i]?'★ ':'✓ ')+n+'/3':SV.best[i]?SV.best[i]+'%':'new'}</small>`;
+      b.className='vb'+(SV.spicy?(SV.hot[i]?' hot':''):SV.best[i]===100?' done':'')+(i===nx?' next':'');
+      b.innerHTML=`<b>${v}</b><small>${SV.spicy?(SV.hot[i]?'Hot! '+n+'/3':'spicy'):SV.best[i]===100?(SV.gold[i]?'★ ':'✓ ')+n+'/3':SV.best[i]?SV.best[i]+'%':'new'}</small>`;
       b.setAttribute('aria-label',L.name+' version '+v);
       b.onclick=()=>startLevel(i);row.appendChild(b);
     }
     card.appendChild(row);box.appendChild(card);
   }
   drawWorlds();
-  syncPractice();$('soundBtn').textContent='Music: '+(SV.music?'on':'off');
+  syncSpicy();syncPractice();$('soundBtn').textContent='Music: '+(SV.music?'on':'off');
   drawHeroes();
 }
+function syncSpicy(){const b=$('spicyBtn');b.textContent='Super Spicy: '+(SV.spicy?'on':'off');b.classList.toggle('hotOn',!!SV.spicy);}
 function drawWorlds(){document.querySelectorAll('#levels canvas').forEach((c,w)=>drawWorld(c,w));}
 function syncPractice(){for(const id of['practiceBtn','practice2Btn']){const b=$(id);b.textContent='Checkpoints: '+(practice?'on':'off');b.classList.toggle('on',practice);}}
 function drawHeroes(){
@@ -1294,6 +1317,7 @@ $('nextBtn').onclick=()=>{const n=nextIdx(LVi);if(n>=0)startLevel(n);};
 function nextIdx(i){const L=LEVELS[i];if(L.ver<3)return L.world+WORLD_COUNT*L.ver;return L.world<WORLD_COUNT-1?L.world+1:-1;}
 function togglePractice(){practice=!practice;SV.cpOn=practice;save();syncPractice();if(S==='paused'){cps=[];}}
 $('practiceBtn').onclick=togglePractice;$('practice2Btn').onclick=togglePractice;
+$('spicyBtn').onclick=()=>{SV.spicy=!SV.spicy;save();renderMenu();};
 $('soundBtn').onclick=()=>{SV.music=!SV.music;save();$('soundBtn').textContent='Music: '+(SV.music?'on':'off');if(!SV.music)musicStop();};
 $('looksBtn').onclick=()=>{renderLooks();hide('menu');show('looksScr');};
 $('looksDone').onclick=()=>{hide('looksScr');show('menu');renderMenu();};
@@ -1303,7 +1327,7 @@ let last=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;time+=dt;
   if(S==='play'){
-    acc+=dt;
+    acc+=dt*(SV.spicy?SPICY:1);
     while(acc>=DT){
       acc-=DT;
       const before=P.got,mode=P.mode,hadWings=P.dj,sqBefore=P.sq,spBefore=P.sp,goldBefore=P.gold,stBefore=P.st+P.sr,bxBefore=P.bx;
@@ -1344,7 +1368,7 @@ window.addEventListener('resize',resize);
 renderMenu();resize();requestAnimationFrame(frame);syncBoard();
 
 // for testing
-window.CD={bossPos,get cps(){return cps;},starY,bit,PARTS,GOLD,livePoints,get shown(){return Math.round(ptsShow);},polePts,get lastRun(){return lastRun;},runScore,genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},set noPower(v){NOPOWER=v;},starGot,ROOM,LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
+window.CD={HOT,get level(){return LV;},bossPos,get cps(){return cps;},starY,bit,PARTS,GOLD,livePoints,get shown(){return Math.round(ptsShow);},polePts,get lastRun(){return lastRun;},runScore,genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},set noPower(v){NOPOWER=v;},starGot,ROOM,LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
 </script>
 </body>
 </html>
