@@ -51,6 +51,8 @@ In code, each game draws its own copy (Candy Grab `drawHero`, Candy Spa `drawGue
 - She wants a separate Home Screen icon for each game, not one landing page.
 - Store games she likes: Paper.io 2, DOP 5: Delete One Part, Plants vs. Zombies, Color Pop AI, Sally's Spa, Geometry Dash.
 
+- Christmas touch (Dec 2026, Jeff's idea): falling snow and twinkle lights along the top of every game, all from one shared file, `/christmas.js`, loaded by one `<script>` line at the end of each game's `<head>`. It sits on top without catching taps, isn't in saved pictures, touches no saved progress, and turns itself off on January 2, 2027. For next year, change the two dates at the top of that file. A new game can join in with the same one line.
+
 ## Ideas not built yet
 - DOP-style "erase one part" puzzle levels (bonus mode for Candy Grab or its own game).
 - More coloring pages on request; a color-by-number mode.
