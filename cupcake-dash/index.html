@@ -81,7 +81,7 @@ button.go.on{background:#ffc21a;color:var(--ink);box-shadow:0 5px 0 #c48a00}
       <button class="go soft" id="practiceBtn">Checkpoints: on</button>
       <button class="go soft" id="soundBtn">Music: on</button>
     </div>
-    <p class="tip">Tap to jump. Hold to keep jumping! Grab wings to double jump. Jump on bad guys to squish them!</p>
+    <p class="tip">Tap to jump. Hold to keep jumping! Grab wings to double jump. Jump on bad guys to squish them! Swipe right to zoom!</p>
   </div>
 </div>
 
@@ -315,7 +315,7 @@ function totalCherries(){let n=0;for(const a of SV.got)for(const v of a)if(v)n++
 
 // ---------- game state ----------
 let readyT=0,S='menu',LVi=0,LV=LEVELS[0],P=null,hold=false,acc=0,attempt=1,cps=[],cpTimer=0,deadT=0,camX=0,camY=0,menuT=0,parts=[],flash=0,practice=SV.cpOn!==false,newGot=0,time=0;
-function newP(){return {x:0,y:0,vy:0,mode:'run',ceil:7,ground:true,used:0,got:0,i0:0,padT:0,rot:0,dj:0,dju:0,ph:false,djFx:0,sq:0,stomp:0};}
+function newP(){return {x:0,y:0,vy:0,mode:'run',ceil:7,ground:true,used:0,got:0,i0:0,padT:0,rot:0,dj:0,dju:0,ph:false,djFx:0,sq:0,stomp:0,boost:0,boostCd:0};}
 let NOWINGS=false; // the level checker turns wings off to prove every level works without them
 function bit(m,k){return Math.floor(m/Math.pow(2,k))%2===1;}
 function overlap(ax,ay,aw,ah,bx,by,bw,bh){return ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by;}
@@ -332,7 +332,8 @@ function step(P,hold,LV,fat){
     P.vy+=(hold?FLYUP:-FLYG)*DT;if(P.vy>FLYMAX)P.vy=FLYMAX;if(P.vy<-FLYMAX)P.vy=-FLYMAX;
   }
   if(P.padT>0)P.padT-=DT;
-  P.x+=SPD*DT;P.y+=P.vy*DT;
+  if(P.boost>0)P.boost-=DT;if(P.boostCd>0)P.boostCd-=DT;
+  P.x+=SPD*(P.boost>0?1.6:1)*DT;P.y+=P.vy*DT;
   P.ground=false;
   if(P.y<=0){P.y=0;if(P.vy<0)P.vy=0;P.ground=true;}
   if(P.mode==='fly'&&P.y+1>P.ceil){P.y=P.ceil-1;if(P.vy>0)P.vy=0;}
@@ -430,6 +431,7 @@ function sfx(kind){
   else if(kind==='pop'){tone(67,t,.08,'triangle',.25);tone(60,t+.06,.12,'triangle',.2);tone(55,t+.12,.2,'triangle',.15);}
   else if(kind==='win'){[72,76,79,84,88,91].forEach((m,i)=>tone(m,t+i*.09,.3,'square',.06));}
   else if(kind==='squish'){tone(60,t,.06,'square',.08);tone(72,t+.05,.1,'square',.07);}
+  else if(kind==='zoom'){if(!AU.ctx)return;const o=AU.ctx.createOscillator(),gn=AU.ctx.createGain();o.type='sawtooth';o.frequency.setValueAtTime(220,t);o.frequency.exponentialRampToValueAtTime(880,t+.25);gn.gain.setValueAtTime(.05,t);gn.gain.exponentialRampToValueAtTime(.0005,t+.3);o.connect(gn);gn.connect(AU.master);o.start(t);o.stop(t+.32);}
   else if(kind==='dj'){tone(76,t,.08,'sine',.15);tone(83,t+.05,.12,'sine',.12);}
   else if(kind==='portal'){tone(79,t,.1,'sine',.15);tone(86,t+.06,.15,'sine',.12);}
 }
@@ -633,6 +635,7 @@ function draw(){
   if(practice&&S!=='menu')for(const cp of cps){const cx=sx(cp.x+.5),cy=sy(cp.y+.5);if(cx<-U||cx>W+U)continue;g.save();g.translate(cx,cy);g.rotate(Math.PI/4);g.fillStyle='rgba(60,196,106,.85)';g.fillRect(-U*.18,-U*.18,U*.36,U*.36);g.restore();}
   // player
   if(P&&S!=='menu'&&!(S==='dead')){
+    if(P.boost>0){const bx=sx(P.x),by=sy(P.y+.5);g.strokeStyle='rgba(255,255,255,.85)';g.lineCap='round';for(let i=0;i<5;i++){const yy=by+(i-2)*U*.18,len=U*(.8+((time*20+i*3)%1)*1.2);g.lineWidth=U*.07;g.beginPath();g.moveTo(bx-U*.1,yy);g.lineTo(bx-U*.1-len,yy);g.stroke();}}
     const px=sx(P.x+.5),py=sy(P.y+.5);
     if(P.mode==='fly'&&S==='play'){for(let i=0;i<2;i++)parts.push({x:P.x+.1,y:P.y+.3+Math.random()*.4,vx:-2-Math.random()*2,vy:(Math.random()-.5),life:.5,max:.5,r:.08,c:['#ff7eb6','#ffd84a','#fff'][Math.floor(Math.random()*3)]});}
     g.save();g.translate(px,py);g.rotate(P.rot);if(P.dj)drawWings(g,U*1.02,time*(P.ground?1:2));drawCup(g,U*1.02,SV.look,P.x*2.2,P.mode==='run'&&P.ground,P.mode==='fly',time);g.restore();
@@ -760,10 +763,16 @@ function renderLooks(){
 
 // ---------- input ----------
 function isUI(e){return e.target!==cv;}
-window.addEventListener('pointerdown',e=>{audioInit();if(isUI(e))return;if(S==='play'||S==='ready'){hold=true;e.preventDefault();}},{passive:false});
-window.addEventListener('pointerup',()=>{hold=false;});
+// Swipe right for a quick burst of speed (Harper's idea). A swipe also counts as a tap, so it may jump too.
+let swipe=null;
+function speedBurst(){if(S!=='play'||!P||P.boostCd>0)return;P.boost=.8;P.boostCd=2;sfx('zoom');}
+window.addEventListener('pointerdown',e=>{audioInit();if(isUI(e))return;swipe={x:e.clientX,y:e.clientY,t:performance.now()};if(S==='play'||S==='ready'){hold=true;e.preventDefault();}},{passive:false});
+window.addEventListener('pointermove',e=>{if(!swipe)return;const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;
+  if(dx>45&&Math.abs(dy)<dx&&performance.now()-swipe.t<500){swipe=null;hold=false;speedBurst();}});
+window.addEventListener('pointerup',()=>{hold=false;swipe=null;});
 window.addEventListener('pointercancel',()=>{hold=false;});
 window.addEventListener('keydown',e=>{
+  if(e.code==='ArrowRight'||e.code==='KeyD'){speedBurst();e.preventDefault();}
   if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){if(S==='play'||S==='ready'){hold=true;audioInit();}e.preventDefault();}
   if(e.code==='Escape'||e.code==='KeyP'){if(S==='paused'){resume();}else pause();}
 });
