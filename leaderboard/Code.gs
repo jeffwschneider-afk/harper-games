@@ -16,7 +16,8 @@ function clean(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '
 function whole(v, lo, hi) { return typeof v === 'number' && Math.floor(v) === v && v >= lo && v <= hi; }
 
 // The same formula is in cupcake-dash/index.html (runScore). Change both together.
-function runScore(m, q, t) { return 1000 + 200 * m + 50 * q + Math.max(0, 500 - 25 * (t - 1)); }
+// m peppermints, s squish points (with combos), p candy cane pole, g golden peppermint, t tries
+function runScore(m, s, p, g, t) { return 1000 + 200 * m + s + p + 1000 * g + Math.max(0, 500 - 25 * (t - 1)); }
 
 function doGet() { return reply({ ok: true, hello: 'Harper\'s Games' }); }
 
@@ -35,11 +36,14 @@ function doPost(e) {
     try {
       for (const r of d.runs.slice(0, 18)) {
         if (!r || !whole(r.l, 0, 17) || !whole(r.m, 0, 3) || !whole(r.q, 0, 30) || !whole(r.t, 1, 999)) continue;
-        const score = runScore(r.m, r.q, r.t), rows = sh.getDataRange().getValues();
+        // games from before combos, the pole and golden peppermints don't send s, p and g
+        const s = r.s === undefined ? 50 * r.q : r.s, p = r.p || 0, g = r.g || 0;
+        if (!whole(s, 50 * r.q, 400 * r.q) || s % 50 || [0, 100, 200, 400, 700, 1000].indexOf(p) < 0 || !whole(g, 0, 1)) continue;
+        const score = runScore(r.m, s, p, g, r.t), rows = sh.getDataRange().getValues();
         let at = -1;
         for (let i = 1; i < rows.length; i++) if (rows[i][0] === GAME && rows[i][1] === d.name && rows[i][2] === r.l) at = i;
         if (at >= 0 && rows[at][4] >= score) continue; // keep the best run only
-        const row = [GAME, d.name, r.l, WORLDS[r.l % 6] + ' ' + (Math.floor(r.l / 6) + 1), score, r.m, r.q, r.t, new Date()];
+        const row = [GAME, d.name, r.l, WORLDS[r.l % 6] + ' ' + (Math.floor(r.l / 6) + 1), score, r.m, r.q, r.t, new Date(), s, p, g ? 'yes' : ''];
         if (at >= 0) sh.getRange(at + 1, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
       }
       SpreadsheetApp.flush();
