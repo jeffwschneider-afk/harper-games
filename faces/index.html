@@ -577,12 +577,13 @@ function pick(i){
 }
 
 // ---------- camera + face tracking ----------
+const MAX_FACES=5; // how many people can play at once
 let marker=null,markerErr=null,faces=[],lastVT=-1,running=false,testMouth=false;
 const smooth=[];
 const loadMarker=(async()=>{
   try{
     const files=await FilesetResolver.forVisionTasks('./lib');
-    const opts=d=>({baseOptions:{modelAssetPath:'./lib/face_landmarker.task',delegate:d},runningMode:'VIDEO',numFaces:2});
+    const opts=d=>({baseOptions:{modelAssetPath:'./lib/face_landmarker.task',delegate:d},runningMode:'VIDEO',numFaces:MAX_FACES});
     try{marker=await FaceLandmarker.createFromOptions(files,opts('GPU'));}
     catch(e){marker=await FaceLandmarker.createFromOptions(files,opts('CPU'));}
   }catch(e){markerErr=e;console.error('face tracker failed',e);}
@@ -621,15 +622,17 @@ function track(now){
   if(!marker||vid.readyState<2||vid.currentTime===lastVT)return;
   lastVT=vid.currentTime;
   let res;try{res=marker.detectForVideo(vid,now);}catch(e){return;}
-  const B=videoBox(),out=[];
-  (res.faceLandmarks||[]).forEach((lm,fi)=>{
+  const B=videoBox(),out=[],used=new Set(),next=[];
+  (res.faceLandmarks||[]).forEach(lm=>{
     const P=lm.map(p=>({x:B.ox+(1-p.x)*B.dw,y:B.oy+p.y*B.dh}));
-    // smooth out wobbles, but snap if the face jumped far
-    let prev=smooth[fi];
-    if(prev&&Math.hypot(prev[1].x-P[1].x,prev[1].y-P[1].y)<W*.15){for(let i=0;i<P.length;i++){P[i].x=prev[i].x+(P[i].x-prev[i].x)*.6;P[i].y=prev[i].y+(P[i].y-prev[i].y)*.6;}}
-    smooth[fi]=P;out.push(makeFace(P));
+    // find this person's face from the last frame (nearest nose) to smooth out wobbles
+    let prev=null,best=W*.15,bi=-1;
+    smooth.forEach((q,k)=>{if(used.has(k))return;const d=Math.hypot(q[1].x-P[1].x,q[1].y-P[1].y);if(d<best){best=d;bi=k;}});
+    if(bi>=0){used.add(bi);prev=smooth[bi];}
+    if(prev){for(let i=0;i<P.length;i++){P[i].x=prev[i].x+(P[i].x-prev[i].x)*.6;P[i].y=prev[i].y+(P[i].y-prev[i].y)*.6;}}
+    next.push(P);out.push(makeFace(P));
   });
-  smooth.length=out.length;faces=out;
+  smooth.length=0;smooth.push(...next);faces=out;
 }
 
 let lastT=performance.now(),rainAcc=0;
