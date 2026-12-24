@@ -37,7 +37,7 @@ p{margin:0 0 10px;font-size:16px;line-height:1.35}
 .menu h1{font-size:46px;line-height:.92;text-align:left;text-shadow:3px 0 0 #fff,-3px 0 0 #fff,0 3px 0 #fff,0 -3px 0 #fff,2px 2px 0 #fff,-2px 2px 0 #fff,2px -2px 0 #fff,-2px -2px 0 #fff,0 7px 0 rgba(74,20,48,.28)}
 .menu h1 span{display:block;padding-left:26px}
 #playBtn{display:block;width:100%;margin:8px 0 10px;min-height:58px;font-size:25px;line-height:1.05;padding:7px 14px}
-#playBtn small{display:block;font-size:14px;font-weight:500}
+#playBtn small,#spicyBtn small{display:block;font-size:14px;font-weight:500}
 .levels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
 .lv{border-radius:20px;overflow:hidden;border:3px solid #fff;box-shadow:0 5px 0 rgba(74,20,48,.25)}
 .lv canvas{display:block;width:100%;height:58px}
@@ -1051,7 +1051,7 @@ function draw(){
   drawCatherine();
   drawFinish(T);
   // attempt label at the start
-  if(S!=='menu'&&S!=='edit'){const ax=sx(attempt>0?3:3);if(ax>-U*6){g.fillStyle='rgba(255,255,255,.9)';g.font=`700 ${U*.6}px Fredoka,system-ui`;g.textAlign='left';g.textBaseline='middle';g.strokeStyle='rgba(74,20,48,.45)';g.lineWidth=U*.12;const txt=(spicyNow()?'Super Spicy! ':'')+'Attempt '+attempt;g.strokeText(txt,ax,sy(4.2));g.fillText(txt,ax,sy(4.2));}}
+  if(S!=='menu'&&S!=='edit'){const ax=sx(attempt>0?3:3);if(ax>-U*6){g.fillStyle='rgba(255,255,255,.9)';g.font=`700 ${U*.6}px Fredoka,system-ui`;g.textAlign='left';g.textBaseline='middle';g.strokeStyle='rgba(74,20,48,.45)';g.lineWidth=U*.12;const txt=(sentBack?'Back to the start! ':spicyNow()?'Super Spicy! ':'')+'Attempt '+attempt;g.strokeText(txt,ax,sy(4.2));g.fillText(txt,ax,sy(4.2));}}
   // checkpoints
   if(practice&&S!=='menu')for(const cp of cps){const cx=sx(cp.x+.5),cy=sy(cp.y+.5);if(cx<-U||cx>W+U)continue;g.save();g.translate(cx,cy);g.rotate(Math.PI/4);g.fillStyle='rgba(60,196,106,.85)';g.fillRect(-U*.18,-U*.18,U*.36,U*.36);g.restore();}
   // player
@@ -1085,6 +1085,9 @@ function draw(){
     g.strokeText(label,W/2,by+24);g.fillText(label,W/2,by+24);
     g.font='700 16px Fredoka,system-ui';g.fillStyle='#4a1430';
     g.textBaseline='middle';
+    // hearts left in Super Spicy
+    if(heartsOn()&&S!=='win')for(let k=0;k<HEARTS;k++){const hx=W/2+(k-1)*30,hy=by+76,full=k<hearts;g.fillStyle='#fff';heart(g,hx,hy,13);g.fillStyle=full?'#e8213b':'#d9b8c6';heart(g,hx,hy,10);if(full){g.fillStyle='rgba(255,255,255,.7)';circ(g,hx-5,hy-4,2.2);}}
+    g.fillStyle='#4a1430';
     // peppermints this run
     for(let k=0;k<LV.cherries;k++){const has=bit(P.got,k)||(SV.got[LVi]&&SV.got[LVi][k]);g.globalAlpha=bit(P.got,k)?1:has?.55:.25;drawMint(g,bx-14-k*22,by+9,8);}
     g.globalAlpha=1;
@@ -1133,8 +1136,13 @@ function camUpdate(dt,snap){
 }
 // Super Spicy is only for the 18 levels: worlds made in the World Maker always play at normal speed.
 function spicyNow(){return !!SV.spicy&&!LV.custom;}
+// Three hearts in Super Spicy: every bump costs one, and the third goes back to the start with new hearts.
+// Once she reaches a boss the hearts are put away, so she can keep trying at the boss as often as she likes.
+const HEARTS=3;
+let hearts=HEARTS,sentBack=false; // sentBack changes the words at the start line
+function heartsOn(){return spicyNow()&&practice&&!bossCp;}
 function startLevel(i){
-  audioInit();LVi=i;LV=i<0?customLV:(SV.spicy?HOT:LEVELS)[i];$('menuBtn').textContent=$('winMenuBtn').textContent=i<0?(LV.back===openWorlds?'My Worlds':'Keep building'):'Levels';attempt=1;cps=[];newGot=0;ptsShow=0;pops=[];bossCp=null;bossHop=null;bigNow=1;warpFx=0;
+  audioInit();LVi=i;LV=i<0?customLV:(SV.spicy?HOT:LEVELS)[i];$('menuBtn').textContent=$('winMenuBtn').textContent=i<0?(LV.back===openWorlds?'My Worlds':'Keep building'):'Levels';attempt=1;hearts=HEARTS;sentBack=false;cps=[];newGot=0;ptsShow=0;pops=[];bossCp=null;bossHop=null;bigNow=1;warpFx=0;
   hide('menu');hide('winScr');hide('pauseScr');$('pauseBtn').classList.remove('hidden');
   beginAttempt(false);resize();
 }
@@ -1147,6 +1155,7 @@ function die(){
   S='dead';deadT=.9;sfx('pop');hold=false;
   const L=LOOKS.find(l=>l.id===SV.look)||LOOKS[0];
   for(let i=0;i<34;i++){const a=Math.random()*TAU,sp=2+Math.random()*7;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp+3,life:.9,max:.9,r:.06+Math.random()*.1,sq:i%2===0,a:Math.random()*3,c:i%3===0?L.fro:L.spr[i%L.spr.length],grav:1});}
+  sentBack=false;if(heartsOn())hearts--;
   if(!practice)musicStop();
   {const pc=Math.floor(Math.min(1,P.x/LV.len)*100);if(!spicyNow()&&pc>SV.best[LVi]){SV.best[LVi]=pc;save();}}
 }
@@ -1159,9 +1168,10 @@ function safeAhead(){
   return true;
 }
 function respawn(){
-  if(practice&&cps.length){attempt++;beginAttempt(true);S='ready';readyT=.6;}
+  if(heartsOn()&&hearts<=0){attempt++;hearts=HEARTS;sentBack=true;beginAttempt(false);}
+  else if(practice&&cps.length){attempt++;beginAttempt(true);S='ready';readyT=.6;}
   else if(bossCp){attempt++;cps=[bossCp];beginAttempt(true);cps=[];S='ready';readyT=.6;if(SV.music)musicStart(LV.song);}  // bumped by a boss: start again right at the boss
-  else{attempt++;beginAttempt(false);}
+  else{attempt++;hearts=HEARTS;beginAttempt(false);}
 }
 function win(){
   S='win';hold=false;P.vy=0;P.rot=0;P.mode='run';popPoints(P.pole,P.pole>=1000?'#ffd23a':'#fff',P.pole>=1000?' Top!':'');
@@ -1228,7 +1238,7 @@ function renderMenu(){
   syncSpicy();syncPractice();$('soundBtn').textContent='Music: '+(SV.music?'on':'off');
   drawHeroes();
 }
-function syncSpicy(){const b=$('spicyBtn');b.textContent='Super Spicy: '+(SV.spicy?'on':'off');b.classList.toggle('hotOn',!!SV.spicy);}
+function syncSpicy(){const b=$('spicyBtn');b.innerHTML='Super Spicy: '+(SV.spicy?'on<small>Faster, more bad guys, 3 hearts</small>':'off');b.classList.toggle('hotOn',!!SV.spicy);}
 function drawWorlds(){document.querySelectorAll('#levels canvas').forEach((c,w)=>drawWorld(c,w));}
 function syncPractice(){for(const id of['practiceBtn','practice2Btn']){const b=$(id);b.textContent='Checkpoints: '+(practice?'on':'off');b.classList.toggle('on',practice);}}
 function drawHeroes(){
@@ -1369,7 +1379,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 function resume(){hide('pauseScr');if(S==='paused'){S='play';acc=0;if(SV.music&&!AU.timer)musicStart(LV.song);}}
 $('pauseBtn').onclick=pause;
 $('resumeBtn').onclick=resume;
-$('restartBtn').onclick=()=>{hide('pauseScr');cps=[];attempt++;beginAttempt(false);};
+$('restartBtn').onclick=()=>{hide('pauseScr');cps=[];bossCp=null;hearts=HEARTS;attempt++;beginAttempt(false);};
 $('menuBtn').onclick=$('winMenuBtn').onclick=()=>LV.custom?leaveWorld():toMenu();
 $('againBtn').onclick=()=>startLevel(LVi);
 $('nextBtn').onclick=()=>{const n=nextIdx(LVi);if(n>=0)startLevel(n);};
@@ -1675,7 +1685,7 @@ function frame(now){
       if(P.gold!==goldBefore){sfx('win');popPoints(PTS.gold,'#ffd23a');for(let i=0;i<26;i++){const a=i/26*TAU;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*6,vy:Math.sin(a)*6,life:.8,max:.8,r:.09,c:i%2?'#ffd23a':'#fff6c9'});}}
       if(P.mode!==mode)sfx('portal');
       if(P.sq!==sqBefore&&LV.bosses.length){const Bs=LV.bosses,d=Bs.filter(b=>bit(P.sq,b.k)).length,j=Bs.findIndex(b=>bit(P.sq,b.k)&&!bit(sqBefore,b.k));if(j>=0){sfx('boss');flash=.35;if(d<Bs.length){const q=bossPos(Bs[j],P.x);bossHop={x:q[0],y:q[1],to:Bs[d],t:0};}}}
-      if(LV.bossX&&!bossCp&&P.x>=LV.bossX&&P.ground){bossCp=Object.assign({},P);}
+      if(LV.bossX&&!bossCp&&P.x>=LV.bossX&&P.ground){bossCp=Object.assign({},P);if(spicyNow()&&practice)cps.push(bossCp);}
       if(P.sq!==sqBefore){sfx('squish');popPoints(P.sp-spBefore,'#ffe066',P.chain>1?' x'+P.chain+'!':'');if(P.chain>1)tone(72+P.chain*4,AU.ctx?AU.ctx.currentTime+.08:0,.18,'square',.07);for(let i=0;i<14;i++){const a=Math.random()*Math.PI;parts.push({x:P.x+.5,y:P.y,vx:Math.cos(a)*4,vy:Math.sin(a)*3,life:.5,max:.5,r:.07,sq:true,a:i,c:['#fff','#ffd84a','#ff5fa2'][i%3],grav:.6});}}
       if(P.djFx){P.djFx=0;sfx('dj');for(let i=0;i<10;i++){const a=Math.PI*(.2+.6*Math.random())+Math.PI;parts.push({x:P.x+.5,y:P.y+.1,vx:Math.cos(a)*3,vy:Math.sin(a)*3,life:.4,max:.4,r:.07,c:['#fff','#9fdcff','#ffd84a'][i%3]});}}
       if(P.dj&&!hadWings){sfx('portal');}
@@ -1703,7 +1713,7 @@ window.addEventListener('resize',resize);
 renderMenu();resize();requestAnimationFrame(frame);syncBoard();
 
 // for testing
-window.CD={HOT,get level(){return LV;},tryWorld,checkWorld,makeWorld,readMap,mapText,settle,get worlds(){return WL;},get ed(){return ed;},get stuck(){return mStuck;},get checking(){return !!mCheck;},openMaker,cell:(x,y)=>[sx(x+.5),sy(y+.5)],bossPos,get cps(){return cps;},starY,bit,PARTS,GOLD,livePoints,get shown(){return Math.round(ptsShow);},polePts,get lastRun(){return lastRun;},runScore,genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},set noPower(v){NOPOWER=v;},starGot,ROOM,LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
+window.CD={get hearts(){return hearts;},get heartsOn(){return heartsOn();},get attempt(){return attempt;},HOT,get level(){return LV;},tryWorld,checkWorld,makeWorld,readMap,mapText,settle,get worlds(){return WL;},get ed(){return ed;},get stuck(){return mStuck;},get checking(){return !!mCheck;},openMaker,cell:(x,y)=>[sx(x+.5),sy(y+.5)],bossPos,get cps(){return cps;},starY,bit,PARTS,GOLD,livePoints,get shown(){return Math.round(ptsShow);},polePts,get lastRun(){return lastRun;},runScore,genLevel,WORLDS_FLY,set noWings(v){NOWINGS=v;},set noPower(v){NOPOWER=v;},starGot,ROOM,LEVELS,step,newP,LOOKS,drawCup,candyCorn,SPD,DT,get S(){return S;},get P(){return P;},startLevel,setHold:h=>{hold=h;}};
 </script>
 </body>
 </html>
